@@ -43,8 +43,47 @@ The other five hooks are jive-abstract-library's, run the same way. `jive-abstra
 template step, for an abstract whose own build runs first (jive-abstract-library's does).
 
 The exports in [`src/index.ts`](src/index.ts) are the manifest schema (`PackageJsonSchema`, `AbstractSchema`), the
-template step (`buildTemplate`), and the template format in both directions (`encodeTemplate`, `renderTemplate`,
-`templateInputNames`), which `@jive-sh/jive`'s `create` command imports.
+template step (`buildTemplate`), the template format in both directions (`encodeTemplate`, `renderTemplate`,
+`templateInputNames`), and the create code contract below (`AbstractCreate`, `CreateInput`, `createInputs`,
+`ABSTRACT_CREATE_EXPORT`, `readAbstractCreate`), which `@jive-sh/jive`'s `create` command imports.
+
+## Create code
+
+An abstract can supply code for `jive create` beyond its template, as an `AbstractCreate`
+([`src/internal/public/create.ts`](src/internal/public/create.ts)) its package entrypoint (`src/index.ts`, the
+package's `"."` export) exports as `abstractCreate` (`ABSTRACT_CREATE_EXPORT`). `jive create` stays jive's command:
+jive asks for every input, checks every `--<input>` flag, renders the template and then calls the hook, so an abstract
+gets no command of its own. The code holds two parts:
+
+- **`inputs`**, each a `CreateInput.FreeText()` or a `CreateInput.Choice({ options })`. For a published version, a
+  choice's `options` is computed when jive-daemon loads that version and kept in its create cache until the next;
+  for a workspace build, `jive create` computes it each time. jive lists the
+  options to pick from, and a `--<input>` flag must name one of them exactly. An input named both here and in
+  `jive.abstract.replacements` is asked for this way. An input named only here is asked for too, and reaches only the
+  hook. A replacement's input not named here is free text.
+- **`afterTemplate({ inputs, packageDirectory })`**, the post-template hook. It runs once jive has written the rendered
+  template to the new package's folder, with every input's value, and can add or change files there (a `LICENSE` from
+  a license choice). jive shows its failure and leaves the written folder in place.
+
+```ts
+// src/index.ts
+export const abstractCreate = {
+  inputs: { license: CreateInput.Choice({ *options() { return ["MIT", "Apache-2.0"]; } }) },
+  *afterTemplate({ inputs, packageDirectory }) { /* write LICENSE from inputs["license"] */ },
+} satisfies AbstractCreate;
+```
+
+`jive create` imports the entrypoint from the same place it takes the template: the workspace's build in
+`packages/<abstract>/dist/base`, whose imports resolve to the checkout's `node_modules`, or else npm's latest version,
+unpacked into a folder of its own under `~/.jive/abstracts` with its dependencies installed (`bun install --production
+--ignore-scripts`, so no install script runs) and removed when the command ends. The code runs in jive's process, with
+the permissions of the person running jive. An abstract without `src/index.ts` exports no entrypoint, so it has no
+create code and nothing is imported or installed. `readAbstractCreate` is how jive reads the export: none when there
+is none, and a failure naming the field when it is not an `AbstractCreate` (only that each hook and `options` is a
+function can be checked before it runs).
+
+`createInputs` gives the inputs `jive create` asks for, in order: the replacements' inputs first, then those only the
+create code names.
 
 ## This abstract's own template
 

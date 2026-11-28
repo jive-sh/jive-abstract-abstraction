@@ -3,7 +3,7 @@
   "license": "MIT",
   "name": "jive-abstract-abstraction",
   "description": "The Jive abstract that abstracts extend: its build is jive-abstract-library's plus the template step, which turns an abstract's src/template sample package into the .ejs template `jive create` renders. CLI: jive-abstraction.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "peerDependencies": {
     "effect": "^4.0.0",

@@ -1,0 +1,77 @@
+import { describe, expect, test } from "bun:test";
+import { Effect, Option, Result } from "effect";
+import { ABSTRACT_CREATE_EXPORT, CreateInput, createInputs, readAbstractCreate, type AbstractCreate } from "./create";
+
+/** An abstract's create code as an author writes it: a license choice only the hook uses, and a hook writing LICENSE. */
+const licensed = {
+  inputs: {
+    license: CreateInput.Choice({ *options() { return ["MIT", "Apache-2.0"]; } }),
+    holder: CreateInput.FreeText(),
+  },
+  *afterTemplate() {},
+} satisfies AbstractCreate;
+
+describe("createInputs", () => {
+  test("asks for the replacements' inputs as free text, in the order the replacements first name them", () => {
+    expect(createInputs({ replacements: { "example-widget": "packageName", Widgets: "title", widget: "packageName" }, declared: {} }))
+      .toEqual(Result.succeed([
+        { name: "packageName", input: CreateInput.FreeText() },
+        { name: "title", input: CreateInput.FreeText() },
+      ]));
+  });
+
+  test("asks for a replacement's input the way the create code declares it, and the inputs only it declares after them", () => {
+    const result = createInputs({ replacements: { "example-widget": "packageName", MIT: "license" }, declared: licensed.inputs });
+    expect(Result.isSuccess(result) && result.success.map(({ name, input }) => ({ name, kind: input._tag }))).toEqual([
+      { name: "packageName", kind: "FreeText" },
+      { name: "license", kind: "Choice" },
+      { name: "holder", kind: "FreeText" },
+    ]);
+  });
+
+  test("hands back the choice's own options, computed when they are asked for", async () => {
+    let computed = 0;
+    const declared = { license: CreateInput.Choice({ *options() { computed++; return ["MIT"]; } }) };
+    const result = createInputs({ replacements: {}, declared });
+    expect(computed).toBe(0);
+    const [license] = Result.isSuccess(result) ? result.success : [];
+    if (license === undefined || license.input._tag !== "Choice") throw new Error("license is not a choice");
+    const { options } = license.input;
+    expect(await Effect.runPromise(Effect.gen(() => options()))).toEqual(["MIT"]);
+    expect(computed).toBe(1);
+  });
+
+  test("reads a replacement input named like an Object.prototype member as free text, not from the prototype", () => {
+    expect(createInputs({ replacements: { "example-widget": "toString" }, declared: {} }))
+      .toEqual(Result.succeed([{ name: "toString", input: CreateInput.FreeText() }]));
+  });
+
+  test("refuses a declared input name that can't be a --<input> flag", () => {
+    expect(createInputs({ replacements: {}, declared: { "license-id": CreateInput.FreeText(), "2fa": CreateInput.FreeText() } }))
+      .toEqual(Result.fail('"license-id", "2fa": an input name is letters, digits, _ and $, not starting with a digit'));
+  });
+});
+
+describe("readAbstractCreate", () => {
+  test("reads the create code an entrypoint exports as abstractCreate, as that same object", () => {
+    const result = readAbstractCreate({ [ABSTRACT_CREATE_EXPORT]: licensed, buildTemplate: () => {} });
+    expect(Result.isSuccess(result) && Option.isSome(result.success) && result.success.value).toBe(licensed);
+  });
+
+  test("reads none from an entrypoint that exports no create code", () => {
+    expect(readAbstractCreate({ buildTemplate: () => {} })).toEqual(Result.succeed(Option.none()));
+  });
+
+  const malformed = [
+    { name: "a hook that is not a function", value: { inputs: {}, afterTemplate: "LICENSE" }, problem: "afterTemplate" },
+    { name: "no hook", value: { inputs: {} }, problem: "afterTemplate" },
+    { name: "a choice whose options are a list, not a function", value: { inputs: { license: { _tag: "Choice", options: ["MIT"] } }, *afterTemplate() {} }, problem: "options" },
+    { name: "an input of no known kind", value: { inputs: { license: { _tag: "Number" } }, *afterTemplate() {} }, problem: "license" },
+    { name: "a value that is no object", value: "MIT", problem: "" },
+  ];
+  test.each(malformed)("refuses an abstractCreate export with $name, naming what is wrong", ({ value, problem }) => {
+    const result = readAbstractCreate({ [ABSTRACT_CREATE_EXPORT]: value });
+    expect(Result.isFailure(result) && result.failure).toStartWith("its abstractCreate export is not an AbstractCreate:\n");
+    expect(Result.isFailure(result) && result.failure).toContain(problem);
+  });
+});
