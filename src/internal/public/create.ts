@@ -1,4 +1,4 @@
-import { Data, Effect, FileSystem, Option, Path, Result, Schema, SchemaIssue } from "effect";
+import { Context, Data, Effect, FileSystem, Option, Path, Result, Schema, SchemaIssue } from "effect";
 import { INPUT_NAME_PATTERN } from "./manifest";
 import { templateInputNames } from "./template-format";
 
@@ -7,7 +7,7 @@ import { templateInputNames } from "./template-format";
  * the template doesn't use, and a hook that runs once the template is rendered. jive owns the command: it asks for
  * every input, checks every `--<input>` flag, renders the template and then calls the hook. An abstract supplies only
  * the values below, never a command of its own, as the export `ABSTRACT_CREATE_EXPORT` names of its package's
- * entrypoint, which `jive create` imports.
+ * entrypoint, which `jive create` imports. What a hook does on Jive it asks jive to do (`JiveAccount`).
  */
 
 const INPUT_NAME = new RegExp(`^${INPUT_NAME_PATTERN}$`);
@@ -35,6 +35,25 @@ export interface AfterTemplateInput {
   readonly packageDirectory: string;
 }
 
+/** Who runs an organization's Convex server: Jive, or the person creating it. */
+export type OrganizationHosting = "managed" | "selfHosted";
+
+/**
+ * What a hook may do on Jive as the person running `jive create`. jive does it: a hook is never given the person's
+ * session or any key.
+ */
+export interface IJiveAccount {
+  /**
+   * Creates the Jive organization `name` and its Convex server (`organizations:create` on `@jive-sh/server`), and
+   * answers with the server's address. For `selfHosted`, jive reads the address and admin key of the server the person
+   * runs from `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`, the variables the `convex` CLI reads.
+   */
+  createOrganization(organization: { readonly name: string; readonly hosting: OrganizationHosting }): Effect.fn.Return<{ readonly url: string }, string>;
+}
+
+/** jive and an abstract's create code each have their own copy of this package; the key makes both copies name one service. */
+export class JiveAccount extends Context.Service<JiveAccount, IJiveAccount>()("jive-abstract-abstraction/JiveAccount") {}
+
 /** The code an abstract supplies for `jive create`. An abstract that supplies none gets free-text inputs and no hook. */
 export interface AbstractCreate {
   /**
@@ -44,9 +63,10 @@ export interface AbstractCreate {
   readonly inputs: { readonly [inputName: string]: CreateInput };
   /**
    * Runs after jive has written the rendered template to `packageDirectory`, with the inputs it was rendered with, to
-   * add or change files there. A failure is shown to the person running `jive create`.
+   * add or change files there or create what the package is for on Jive. A failure is shown to the person running
+   * `jive create`.
    */
-  afterTemplate(input: AfterTemplateInput): Effect.fn.Return<void, string, FileSystem.FileSystem | Path.Path>;
+  afterTemplate(input: AfterTemplateInput): Effect.fn.Return<void, string, FileSystem.FileSystem | Path.Path | JiveAccount>;
 }
 
 /** One input `jive create` asks for, and how. */

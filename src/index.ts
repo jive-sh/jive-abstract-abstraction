@@ -5,17 +5,20 @@
  * the template step an abstract's build runs (`buildTemplate`), and the template format in both directions, which
  * the build writes and `jive create` renders (`encodeTemplate`, `renderTemplate`, `templateInputNames`), with the
  * published manifest create reads (`PublishedAbstractManifest`), and the code an abstract supplies for `jive create`
- * (`AbstractCreate`: choice inputs and the post-template hook), with the inputs create asks for (`createInputs`).
+ * (`AbstractCreate`: choice inputs and the post-template hook), what its hook may do on Jive (`JiveAccount`), with the inputs create asks for (`createInputs`).
  */
 
 export {
   ABSTRACT_CREATE_EXPORT,
   CreateInput,
+  JiveAccount,
   createInputs,
   readAbstractCreate,
   type AbstractCreate,
   type AfterTemplateInput,
+  type IJiveAccount,
   type NamedCreateInput,
+  type OrganizationHosting,
 } from "./internal/public/create";
 
 export {

@@ -44,8 +44,8 @@ template step, for an abstract whose own build runs first (jive-abstract-library
 
 The exports in [`src/index.ts`](src/index.ts) are the manifest schema (`PackageJsonSchema`, `AbstractSchema`), the
 template step (`buildTemplate`), the template format in both directions (`encodeTemplate`, `renderTemplate`,
-`templateInputNames`), and the create code contract below (`AbstractCreate`, `CreateInput`, `createInputs`,
-`ABSTRACT_CREATE_EXPORT`, `readAbstractCreate`), which `@jive-sh/jive`'s `create` command imports.
+`templateInputNames`), and the create code contract below (`AbstractCreate`, `CreateInput`, `JiveAccount`,
+`createInputs`, `ABSTRACT_CREATE_EXPORT`, `readAbstractCreate`), which `@jive-sh/jive`'s `create` command imports.
 
 ## Create code
 
@@ -63,7 +63,11 @@ gets no command of its own. The code holds two parts:
   hook. A replacement's input not named here is free text.
 - **`afterTemplate({ inputs, packageDirectory })`**, the post-template hook. It runs once jive has written the rendered
   template to the new package's folder, with every input's value, and can add or change files there (a `LICENSE` from
-  a license choice). jive shows its failure and leaves the written folder in place.
+  a license choice). jive shows its failure and leaves the written folder in place. It runs with Effect's `FileSystem`
+  and `Path`, and with `JiveAccount`, whose one method, `createOrganization({ name, hosting })`, creates a Jive
+  organization as the person running `jive create`, with a server Jive manages (`managed`) or one the person runs
+  (`selfHosted`, whose address and admin key jive reads from `CONVEX_SELF_HOSTED_URL` and
+  `CONVEX_SELF_HOSTED_ADMIN_KEY`). jive makes the call: it never hands the hook the person's session or that key.
 
 ```ts
 // src/index.ts

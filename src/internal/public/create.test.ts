@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { Effect, Option, Result } from "effect";
-import { ABSTRACT_CREATE_EXPORT, CreateInput, createInputs, readAbstractCreate, type AbstractCreate } from "./create";
+import { Effect, FileSystem, Option, Path, Result, pipe } from "effect";
+import { ABSTRACT_CREATE_EXPORT, CreateInput, JiveAccount, createInputs, readAbstractCreate, type AbstractCreate } from "./create";
 
 /** An abstract's create code as an author writes it: a license choice only the hook uses, and a hook writing LICENSE. */
 const licensed = {
@@ -73,5 +73,31 @@ describe("readAbstractCreate", () => {
     const result = readAbstractCreate({ [ABSTRACT_CREATE_EXPORT]: value });
     expect(Result.isFailure(result) && result.failure).toStartWith("its abstractCreate export is not an AbstractCreate:\n");
     expect(Result.isFailure(result) && result.failure).toContain(problem);
+  });
+});
+
+describe("JiveAccount", () => {
+  /** An organization's create code as its abstract writes it: its hook creates the organization it was asked for. */
+  const organizationCreate = {
+    inputs: { hosting: CreateInput.Choice({ *options() { return ["managed", "self-hosted"]; } }) },
+    *afterTemplate({ inputs }) {
+      const account = yield* JiveAccount;
+      yield* account.createOrganization({ name: inputs["organization"]!, hosting: inputs["hosting"] === "managed" ? "managed" : "selfHosted" });
+    },
+  } satisfies AbstractCreate;
+
+  test("a hook creates an organization through the account jive provides, with what it asked for", async () => {
+    const asked: Array<{ readonly name: string; readonly hosting: "managed" | "selfHosted" }> = [];
+    await Effect.runPromise(pipe(
+      Effect.gen(() => organizationCreate.afterTemplate({ inputs: { organization: "acme", hosting: "self-hosted" }, packageDirectory: "/nowhere" })),
+      Effect.provideService(JiveAccount, { *createOrganization(organization) { asked.push(organization); return { url: "http://127.0.0.1:3210" }; } }),
+      Effect.provide(Path.layer),
+      Effect.provide(FileSystem.layerNoop({})),
+    ));
+    expect(asked).toEqual([{ name: "acme", hosting: "selfHosted" }]);
+  });
+
+  test("is one service for every copy of this package, since jive and an abstract's create code each bundle their own", () => {
+    expect(JiveAccount.key).toBe("jive-abstract-abstraction/JiveAccount");
   });
 });
