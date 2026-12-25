@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Option, Record } from "effect";
 import ejs from "ejs";
 import { INPUT_NAME_PATTERN, TEMPLATE_FILE_SUFFIX } from "./manifest";
 
@@ -30,8 +30,11 @@ export interface EncodedTemplate {
 const EJS_OPENING_DELIMITER = "<%";
 const NAME_TAG_OPENING = "{";
 
-/** In a built name: an escaped `{`, an input's tag (its name captured), or a `{` that starts neither. */
-const NAME_TOKEN = new RegExp(`\\{\\{|\\{(${INPUT_NAME_PATTERN})\\}|\\{`, "g");
+/** In a built name: an escaped `{`, an input's tag, or a `{` that starts neither. */
+const NAME_TOKEN = new RegExp(`\\{\\{|\\{${INPUT_NAME_PATTERN}\\}|\\{`, "g");
+
+/** In built contents: the name inside an input's tag. The sample's own `<%` is escaped, so it never starts one. */
+const CONTENTS_INPUT_NAME = new RegExp(`(?<=<%= )${INPUT_NAME_PATTERN}(?= %>)`, "g");
 
 /**
  * Replaces each literal with its input's tag in every file's contents (`<%= input %>`) and in every file and folder
@@ -44,15 +47,16 @@ export function encodeTemplate(input: {
   readonly replacements: { readonly [literal: string]: string };
 }): EncodedTemplate {
   const literals = Object.keys(input.replacements).sort((a, b) => b.length - a.length || a.localeCompare(b));
-  const occurrences = new Map(literals.map((literal) => [literal, 0]));
+  const found = new Set<string>();
   const encoder = (opening: string, escaped: string, tag: (inputName: string) => string) => {
     const pattern = new RegExp([...literals, opening].map(escapeRegExp).join("|"), "g");
-    return (text: string): string => text.replace(pattern, (match) => {
-      const inputName = input.replacements[match];
-      if (inputName === undefined) return escaped;
-      occurrences.set(match, (occurrences.get(match) ?? 0) + 1);
-      return tag(inputName);
-    });
+    return (text: string): string => text.replace(pattern, (match) => Option.match(Record.get(input.replacements, match), {
+      onNone: () => escaped,
+      onSome: (inputName) => {
+        found.add(match);
+        return tag(inputName);
+      },
+    }));
   };
   const encodeContents = encoder(EJS_OPENING_DELIMITER, `${EJS_OPENING_DELIMITER}%`, (inputName) => `<%= ${inputName} %>`);
   const encodeName = encoder(NAME_TAG_OPENING, `${NAME_TAG_OPENING}${NAME_TAG_OPENING}`, (inputName) => `{${inputName}}`);
@@ -61,7 +65,7 @@ export function encodeTemplate(input: {
     path: `${file.path.split("/").map(encodeName).join("/")}${TEMPLATE_FILE_SUFFIX}`,
     contents: encodeContents(file.contents),
   }));
-  return { files, literalsNeverFound: literals.filter((literal) => occurrences.get(literal) === 0) };
+  return { files, literalsNeverFound: literals.filter((literal) => !found.has(literal)) };
 }
 
 /**
@@ -99,31 +103,41 @@ function renderName(input: {
   readonly location: string;
 }): Effect.Effect<string, string> {
   const problems: Array<string> = [];
-  const rendered = input.name.replace(NAME_TOKEN, (match: string, inputName: string | undefined) => {
-    if (match === `${NAME_TAG_OPENING}${NAME_TAG_OPENING}`) return NAME_TAG_OPENING;
-    if (inputName === undefined) {
+  const rendered = input.name.replace(NAME_TOKEN, (token) => {
+    if (token === `${NAME_TAG_OPENING}${NAME_TAG_OPENING}`) return NAME_TAG_OPENING;
+    if (token === NAME_TAG_OPENING) {
       problems.push(`a "{" starts no {input} tag (a "{" in the name itself is written "{{")`);
-      return match;
+      return token;
     }
-    const value = input.inputs[inputName];
-    if (value === undefined) {
-      problems.push(`the input ${inputName} is not given`);
-      return match;
-    }
-    return value;
+    const inputName = token.slice(1, -1);
+    return Option.getOrElse(Record.get(input.inputs, inputName), () => {
+      problems.push(inputNotGiven(inputName));
+      return token;
+    });
   });
   return problems.length === 0 ? Effect.succeed(rendered) : Effect.fail(`Cannot render ${input.location}: ${problems.join("; ")}`);
 }
 
+/**
+ * Renders one built file's contents. Missing inputs are refused before EJS runs, since EJS would render one named like a
+ * global (`process`) as that global.
+ */
 function render(input: {
   readonly text: string;
   readonly inputs: { readonly [inputName: string]: string };
   readonly location: string;
 }): Effect.Effect<string, string> {
+  const used = new Set(Array.from(input.text.matchAll(CONTENTS_INPUT_NAME), ([inputName]) => inputName));
+  const missing = [...used].filter((inputName) => !Record.has(input.inputs, inputName));
+  if (missing.length > 0) return Effect.fail(`Cannot render ${input.location}: ${missing.map(inputNotGiven).join("; ")}`);
   return Effect.try({
     try: () => ejs.render(input.text, input.inputs, { async: false, escape: (value: unknown) => String(value) }),
     catch: (error) => `Cannot render ${input.location}: ${error instanceof Error ? error.message : String(error)}`,
   });
+}
+
+function inputNotGiven(inputName: string): string {
+  return `the input ${inputName} is not given`;
 }
 
 /** The inputs a template asks for, in the order the abstract's replacements first name them. */

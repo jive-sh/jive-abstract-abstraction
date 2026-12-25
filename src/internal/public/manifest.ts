@@ -33,7 +33,7 @@ const Replacements = Schema.Record(Schema.String, InputName)
   .check(Schema.makeFilter((replacements: { readonly [literal: string]: string }) => {
     const bad = Object.keys(replacements).filter((literal) => literal.length === 0 || literal.includes("/"));
     return bad.length === 0
-      ? undefined
+      ? true
       : `replacement literals must be non-empty and contain no "/" (a literal is matched within one file or folder name): ${bad.map((literal) => JSON.stringify(literal)).join(", ")}`;
   }))
   .annotate({

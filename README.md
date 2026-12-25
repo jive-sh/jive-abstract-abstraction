@@ -73,7 +73,7 @@ gets no command of its own. The code holds two parts:
 // src/index.ts
 export const abstractCreate = {
   inputs: { license: CreateInput.Choice({ *options() { return ["MIT", "Apache-2.0"]; } }) },
-  *afterTemplate({ inputs, packageDirectory }) { /* write LICENSE from inputs["license"] */ },
+  *afterTemplate({ inputs, packageDirectory }) { /* write LICENSE from Record.get(inputs, "license") */ },
 } satisfies AbstractCreate;
 ```
 

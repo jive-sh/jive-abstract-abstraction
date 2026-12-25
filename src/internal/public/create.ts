@@ -1,4 +1,4 @@
-import { Context, Data, Effect, FileSystem, Option, Path, Result, Schema, SchemaIssue } from "effect";
+import { Context, Data, Effect, FileSystem, Option, Path, Record, Result, Schema, SchemaIssue } from "effect";
 import { INPUT_NAME_PATTERN } from "./manifest";
 import { templateInputNames } from "./template-format";
 
@@ -18,7 +18,7 @@ export const ABSTRACT_CREATE_EXPORT = "abstractCreate";
 /** How jive gets one input's value. */
 export type CreateInput = Data.TaggedEnum<{
   /** Any text, typed when jive asks or given as `--<input> <value>`. */
-  FreeText: {};
+  FreeText: object;
   /**
    * One of the options `options` returns. For a published version, jive-daemon computes them when it loads that version
    * and keeps them in its create cache until the next one; for a workspace build, `jive create` computes them each time.
@@ -89,12 +89,10 @@ export function createInputs(input: {
     return Result.fail(`${badNames.map((name) => JSON.stringify(name)).join(", ")}: an input name is letters, digits, _ and $, not starting with a digit`);
   }
   const names = [...new Set([...templateInputNames(input.replacements), ...Object.keys(input.declared)])];
-  const declared = new Map(Object.entries(input.declared));
-  return Result.succeed(names.map((name) => {
-    // A Map, so an input named like an Object.prototype member (`toString`) is never read from the prototype.
-    const maybeDeclared = declared.get(name);
-    return { name, input: maybeDeclared === undefined ? CreateInput.FreeText() : maybeDeclared };
-  }));
+  return Result.succeed(names.map((name) => ({
+    name,
+    input: Option.getOrElse(Record.get(input.declared, name), () => CreateInput.FreeText()),
+  })));
 }
 
 /** A function's parameters and what it returns can't be checked before it runs, so a schema checks only that it is one. */
@@ -117,11 +115,11 @@ const formatSchemaError = SchemaIssue.makeFormatterDefault();
  * and a failure saying what is wrong when the export is not an `AbstractCreate`.
  */
 export function readAbstractCreate(entrypoint: { readonly [exportName: string]: unknown }): Result.Result<Option.Option<AbstractCreate>, string> {
-  if (!Object.hasOwn(entrypoint, ABSTRACT_CREATE_EXPORT)) return Result.succeed(Option.none());
-  const exported = entrypoint[ABSTRACT_CREATE_EXPORT];
+  const maybeExported = Record.get(entrypoint, ABSTRACT_CREATE_EXPORT);
+  if (Option.isNone(maybeExported)) return Result.succeed(Option.none());
   // The export itself, not a decoded copy, so its hook still reaches the rest of the object through `this`.
-  if (isAbstractCreate(exported)) return Result.succeed(Option.some(exported));
-  const decoded = Schema.decodeUnknownResult(AbstractCreateExport)(exported);
-  const problems = Result.isFailure(decoded) ? `:\n${formatSchemaError(decoded.failure.issue)}` : "";
-  return Result.fail(`its ${ABSTRACT_CREATE_EXPORT} export is not an AbstractCreate${problems}`);
+  if (isAbstractCreate(maybeExported.value)) return Result.succeed(Option.some(maybeExported.value));
+  const refusal = `its ${ABSTRACT_CREATE_EXPORT} export is not an AbstractCreate`;
+  const decoded = Schema.decodeUnknownResult(AbstractCreateExport)(maybeExported.value);
+  return Result.fail(Result.isFailure(decoded) ? `${refusal}:\n${formatSchemaError(decoded.failure.issue)}` : refusal);
 }

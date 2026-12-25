@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Schema, pipe } from "effect";
+import { Effect, FileSystem, Formatter, Schema, flow, pipe } from "effect";
 import { join, relative, resolve, sep } from "node:path";
 import { TEMPLATE_DIRECTORY, TEMPLATE_SOURCE_DIRECTORY, type AbstractConfig } from "./manifest";
 import { encodeTemplate, type TemplateFile } from "./template-format";
@@ -10,7 +10,9 @@ import { encodeTemplate, type TemplateFile } from "./template-format";
 const BUILT_PACKAGE_DIRECTORY = join("dist", "base");
 const SKIPPED_DIRECTORIES = ["node_modules"];
 
-const BuiltManifest = Schema.Struct({ files: Schema.Array(Schema.String) });
+/** The built package.json, every field in the order it was written: a Struct would move the ones it names to the front. */
+const BuiltManifest = Schema.Record(Schema.String, Schema.Unknown);
+const BuiltManifestFiles = Schema.Struct({ files: Schema.Array(Schema.String) });
 
 /**
  * The template step: after jive-abstract-library has built the abstract into dist/base, writes the sample package at
@@ -57,20 +59,19 @@ export function buildTemplate(input: {
     yield* fsOp(fs.remove(resolve(builtDir, "dist", "template"), { recursive: true, force: true }));
 
     const manifestPath = resolve(builtDir, "package.json");
+    const noFilesList = () => `${manifestPath} has no "files" list; was it written by jive-abstract-library's build?`;
     const manifest = yield* pipe(
       fsOp(fs.readFileString(manifestPath)),
-      Effect.flatMap((text) => Effect.try({ try: () => JSON.parse(text) as Record<string, unknown>, catch: () => `${manifestPath} is not JSON` })),
+      Effect.flatMap(flow(Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown)), Effect.mapError(() => `${manifestPath} is not JSON`))),
+      Effect.flatMap(flow(Schema.decodeUnknownEffect(BuiltManifest), Effect.mapError(noFilesList))),
     );
-    const { files: published } = yield* pipe(
-      Schema.decodeUnknownEffect(BuiltManifest)(manifest),
-      Effect.mapError(() => `${manifestPath} has no "files" list; was it written by jive-abstract-library's build?`),
-    );
+    const { files: published } = yield* pipe(Schema.decodeUnknownEffect(BuiltManifestFiles)(manifest), Effect.mapError(noFilesList));
     const updated = {
       ...manifest,
       files: published.includes(TEMPLATE_DIRECTORY) ? published : [...published, TEMPLATE_DIRECTORY],
       jive: { abstract: input.abstract },
     };
-    yield* fsOp(fs.writeFileString(manifestPath, `${JSON.stringify(updated, null, 2)}\n`));
+    yield* fsOp(fs.writeFileString(manifestPath, `${Formatter.formatJson(updated, { space: 2 })}\n`));
 
     yield* Effect.logInfo(`Built ${files.length} template file(s) from ${TEMPLATE_SOURCE_DIRECTORY}/ into ${relative(input.rootDir, templateDir)}/`);
     return { fileCount: files.length };

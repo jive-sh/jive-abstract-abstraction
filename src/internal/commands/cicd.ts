@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, pipe } from "effect";
+import { Effect, Layer, Option, pipe, type Context } from "effect";
 import { BunFileSystem } from "@effect/platform-bun";
 import { loadPackageJson, makeCicdCommandFactory, OSPlatform, OSPlatformImpl, packageRootDir, resolveCopyEntries } from "jive-abstract-library";
 import { PackageJsonSchema, TEMPLATE_STEP_OUTPUTS } from "../public/manifest";
@@ -16,7 +16,7 @@ const hookLayer = pipe(OSPlatformImpl.Layer, Layer.provideMerge(BunFileSystem.la
 const { makeCicdCommand } = makeCicdCommandFactory(hookLayer);
 
 /** Runs one of jive-abstract-library's hooks with this process's input and output, so get-config's stdout is its own. */
-function* runLibraryHook(hook: string) {
+function* runLibraryHook(hook: string): Effect.fn.Return<void, string, Context.Service.Identifier<typeof OSPlatform>> {
   const osPlatform = yield* OSPlatform;
   const maybeCli = yield* osPlatform.findExecutable(LIBRARY_CLI);
   if (Option.isNone(maybeCli)) {

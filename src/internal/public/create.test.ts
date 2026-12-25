@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Effect, FileSystem, Option, Path, Result, pipe } from "effect";
+import { Effect, FileSystem, Option, Path, Record, Result, Schema, pipe } from "effect";
 import { ABSTRACT_CREATE_EXPORT, CreateInput, JiveAccount, createInputs, readAbstractCreate, type AbstractCreate } from "./create";
 
 /** An abstract's create code as an author writes it: a license choice only the hook uses, and a hook writing LICENSE. */
@@ -34,10 +34,8 @@ describe("createInputs", () => {
     const declared = { license: CreateInput.Choice({ *options() { computed++; return ["MIT"]; } }) };
     const result = createInputs({ replacements: {}, declared });
     expect(computed).toBe(0);
-    const [license] = Result.isSuccess(result) ? result.success : [];
-    if (license === undefined || license.input._tag !== "Choice") throw new Error("license is not a choice");
-    const { options } = license.input;
-    expect(await Effect.runPromise(Effect.gen(() => options()))).toEqual(["MIT"]);
+    const choices = Result.getOrThrow(result).flatMap(({ input }) => input._tag === "Choice" ? [input] : []);
+    expect(await Effect.runPromise(Effect.forEach(choices, (choice) => Effect.gen(() => choice.options())))).toEqual([["MIT"]]);
     expect(computed).toBe(1);
   });
 
@@ -62,12 +60,18 @@ describe("readAbstractCreate", () => {
     expect(readAbstractCreate({ buildTemplate: () => {} })).toEqual(Result.succeed(Option.none()));
   });
 
+  test("refuses an export that holds null, which is not the same as no export", () => {
+    const exported = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown))("null");
+    expect(readAbstractCreate({ [ABSTRACT_CREATE_EXPORT]: exported }))
+      .toEqual(Result.fail("its abstractCreate export is not an AbstractCreate:\nExpected object"));
+  });
+
   const malformed = [
     { name: "a hook that is not a function", value: { inputs: {}, afterTemplate: "LICENSE" }, problem: "afterTemplate" },
     { name: "no hook", value: { inputs: {} }, problem: "afterTemplate" },
     { name: "a choice whose options are a list, not a function", value: { inputs: { license: { _tag: "Choice", options: ["MIT"] } }, *afterTemplate() {} }, problem: "options" },
     { name: "an input of no known kind", value: { inputs: { license: { _tag: "Number" } }, *afterTemplate() {} }, problem: "license" },
-    { name: "a value that is no object", value: "MIT", problem: "" },
+    { name: "a value that is no object", value: "MIT", problem: "Expected object" },
   ];
   test.each(malformed)("refuses an abstractCreate export with $name, naming what is wrong", ({ value, problem }) => {
     const result = readAbstractCreate({ [ABSTRACT_CREATE_EXPORT]: value });
@@ -82,7 +86,8 @@ describe("JiveAccount", () => {
     inputs: { hosting: CreateInput.Choice({ *options() { return ["managed", "self-hosted"]; } }) },
     *afterTemplate({ inputs }) {
       const account = yield* JiveAccount;
-      yield* account.createOrganization({ name: inputs["organization"]!, hosting: inputs["hosting"] === "managed" ? "managed" : "selfHosted" });
+      const name = yield* Effect.fromOption(Record.get(inputs, "organization"), () => "organization is not given");
+      yield* account.createOrganization({ name, hosting: Option.contains(Record.get(inputs, "hosting"), "managed") ? "managed" : "selfHosted" });
     },
   } satisfies AbstractCreate;
 
