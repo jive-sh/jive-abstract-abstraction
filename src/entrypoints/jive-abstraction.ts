@@ -1,4 +1,4 @@
-import { Effect, Runtime, pipe } from "effect";
+import { Effect, Option, Runtime, pipe } from "effect";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Cli, runDevServer } from "jive-abstract-library";
 import { version } from "../../package.json";
@@ -10,8 +10,9 @@ const jiveAbstraction = Cli.make("jive-abstraction", {
   "build-template": buildTemplateCommand,
   dev: Cli.command({
     description: "watch this abstract and keep its generated package.schema.json, jive.abstract included, current while you work",
+    flags: {},
     *run() {
-      yield* Effect.promise(() => runDevServer({ genPackageJsonSchema }));
+      yield* Effect.promise(() => runDevServer({ genPackageJsonSchema, maybeWatchPaths: Option.none() }));
     },
   }),
 });

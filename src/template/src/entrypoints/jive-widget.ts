@@ -1,6 +1,6 @@
 import { Effect, Runtime, Schema, pipe } from "effect";
 import { BunFileSystem, BunRuntime, BunServices } from "@effect/platform-bun";
-import { Cli, loadPackageJson, makeCicdCommandFactory } from "jive-abstract-library";
+import { Cli, loadPackageJson, makeCicdCommandFactory, runLibraryHook } from "jive-abstract-library";
 import { version } from "../../package.json";
 import { PackageJsonSchema } from "../index";
 
@@ -15,8 +15,8 @@ const cicd = {
   build: makeCicdCommand("build", "build the package (nothing yet)", function* () {
     yield* Effect.logInfo("Nothing to build yet");
   }),
-  audit: makeCicdCommand("audit", "check the package (nothing yet)", function* () {
-    yield* Effect.logInfo("Nothing to audit yet");
+  audit: makeCicdCommand("audit", "type-check, test, lint and format-check the package, as jive-abstract-library does", function* () {
+    yield* runLibraryHook("audit");
   }),
   "deploy-plan": makeDeployPlanCommand("deploy-plan", "print whether this environment has anything to deploy (never, yet)", function* () {
     return { deploy: false } as const;
@@ -29,9 +29,12 @@ const cicd = {
   }),
 };
 
-BunRuntime.runMain(pipe(Cli.run(Cli.make("jive-widget", { cicd }), { version }), Effect.provide(Cli.terminalLogger), Effect.provide(BunServices.layer)), {
-  teardown: (exit, onExit) => Runtime.defaultTeardown(exit, (code) => {
-    onExit(code);
-    process.exit(code);
-  }),
+const cli = Cli.make("jive-widget", { cicd });
+
+BunRuntime.runMain(pipe(Cli.run(cli, { version }), Effect.provide(Cli.terminalLogger), Effect.provide(BunServices.layer)), {
+  teardown: (exit, onExit) =>
+    Runtime.defaultTeardown(exit, (code) => {
+      onExit(code);
+      process.exit(code);
+    }),
 });

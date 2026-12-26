@@ -7,18 +7,39 @@ a library that implements the six CI/CD hooks for one kind of package; what this
 ## What an abstract built with it has
 
 - **A sample package at `src/template/`.** It is a real, working package of the abstract's kind, kept in the
-  abstract's repository and tested with it (the abstract's `tsc` and `bun test` cover it). The name is fixed, never
+  abstract's repository and checked with it (the abstract's audit covers it). The name is fixed, never
   configurable.
 - **`jive.abstract.replacements` in its package.json.** This maps literal text in the sample to the input that takes
   its place: `{"example-library": "packageName"}` makes `jive create library` ask for `packageName` (or take
   `--packageName <value>`) and put the answer wherever the sample says `example-library`.
 - **Its six scripts pointing at this CLI**, e.g. `"jive:cicd:build": "jive-abstraction cicd build"`, plus
   `"dev": "jive-abstraction dev"`.
+- **`jive-abstract-library` in its `dependencies`**, since its own CLI is built from that library's exports, and a
+  `tsconfig.json` that extends `jive-abstract-library/tsconfig.json`. An abstract without that dependency extends
+  `jive-abstract-abstraction/tsconfig.json`, which this package publishes and which says the same.
+
+## What the audit does
+
+`jive-abstraction cicd audit` runs
+[jive-abstract-library's audit](https://github.com/jive-sh/jive-abstract-library#the-six-hooks) on the abstract: the type
+check, its tests, the [lint](https://github.com/jive-sh/jive-abstract-library#the-shared-lint-and-format-settings) that
+bans `null`, `undefined` and every optional form, and the format check, on `src/template/` too. **An abstract gets it by
+pointing its audit script here**, `"jive:cicd:audit": "jive-abstraction cicd audit"`: a script that runs `tsc` and
+`bun test` itself lints nothing, whatever version of this package it installs. A check of the abstract's own runs after
+it: `jive-abstraction cicd audit && <the other>`.
+
+The rules are those of the `jive-abstract-library` this package depends on, whichever version the abstract installs. All
+six hooks run that version, found from this package's own folder, so `jive-library` need not be on `PATH`.
+
+**An abstract gives its packages the same audit** by running the library's in its own audit hook, before its other checks,
+and by publishing a `tsconfig.json` for them to extend
+([how](https://github.com/jive-sh/jive-abstract-library#for-abstracts-extending-this-one)). A new abstract does both. Its
+template has to pass that audit as rendered, whatever the inputs: an input that makes a line longer than 160 characters
+fails the format check, so keep a replaced literal off long lines.
 
 ## What the build does
 
-`jive-abstraction cicd build` runs jive-abstract-library's build (its installed `jive-library cicd build`), then the
-**template step**:
+`jive-abstraction cicd build` runs jive-abstract-library's build (`jive-library cicd build`), then the **template step**:
 
 1. It reads every file under `src/template/`, skipping `node_modules`.
 2. It replaces each literal with `<%= input %>` in every file's contents, and with `{input}` in every file and folder
@@ -39,7 +60,7 @@ leaves it out of the paths `copy` offers.
 name's `{input}` tags, and writes the package
 at `packages/<its package.json name>` in the workspace.
 
-The other five hooks are jive-abstract-library's, run the same way. `jive-abstraction build-template` runs only the
+The other hooks are jive-abstract-library's, run the same way. `jive-abstraction build-template` runs only the
 template step, for an abstract whose own build runs first (jive-abstract-library's does).
 
 The exports in [`src/index.ts`](src/index.ts) are the manifest schema (`PackageJsonSchema`, `AbstractSchema`), the
@@ -94,8 +115,11 @@ create code names.
 `src/template/` is a sample abstract, `jive-abstract-widget`, with the CLI `jive-widget` and its own sample widget
 package. The one replacement, `"widget": "kind"`, runs through all of it, so `jive create abstraction --kind gizmo`
 writes `jive-abstract-gizmo` with the CLI `jive-gizmo`, whose own template makes `example-gizmo` packages. The sample's
-hooks do nothing yet and its `deploy-plan` prints `{"deploy":false}`, so a new abstract's pipeline runs green until
-its author fills them in.
+audit hook runs jive-abstract-library's audit on a widget package. Its other hooks do nothing yet and its `deploy-plan`
+prints `{"deploy":false}`, so a new abstract's pipeline runs green until its author fills them in.
+
+A new version of this package changes the sample's `package.json` too, which names this package's version and the
+`jive-abstract-library` it depends on; a test compares them.
 
 ## The cycle with jive-abstract-library, and its lag
 
@@ -103,22 +127,22 @@ This package is a library built with `jive-abstract-library`, and `jive-abstract
 (Alex, 2026-11-18). Each repository's pipeline has only its own source, so each installs the other's last published
 version:
 
-- This package depends on `jive-abstract-library` (pinned) and runs its installed `jive-library` CLI for every hook.
+- This package depends on `jive-abstract-library` (pinned) and runs that version's `jive-library` CLI for every hook.
 - `jive-abstract-library` builds itself from source, then runs `jive-abstraction build-template` from its
   devDependency on this package.
 
 Imports go one way only: this package's `jive-abstraction` binary bundles the `jive-abstract-library` it depends on,
 and `jive-library` only runs `jive-abstraction` as a separate process, so `bun build --compile` sees no cycle. The cost
 is one release of lag each way. A change to the template step reaches `jive-abstract-library`'s build only once this
-package publishes and `jive-abstract-library` bumps its devDependency. A change to the library build reaches abstracts
-built with this one only once this package bumps its `jive-abstract-library` dependency.
+package publishes and `jive-abstract-library` bumps its devDependency. A change to the library's build or a new lint rule
+reaches abstracts built with this one only once this package bumps its `jive-abstract-library` dependency.
 
 The first release had to go in this order: this package 0.1.0 is built with `jive-abstract-library` 0.14.5, which was
 already on npm. `jive-abstract-library` cannot even install until this package is published.
 
 ## Known gaps
 
-- **The library build's local install has no template.** jive-abstract-library 0.14.5's build ends by packing
+- **The library build's local install has no template.** jive-abstract-library 0.19.0's build ends by packing
   `dist/base` and installing it into the package's own `node_modules`, and that happens before the template step runs,
   so that local copy lacks `template/`. The published package, packed again at deploy, has it. Closing this needs
   jive-abstract-library to export its build so the template step can run before the pack.
@@ -131,9 +155,13 @@ already on npm. `jive-abstract-library` cannot even install until this package i
 
 ```sh
 bun install
-bun run jive:cicd:audit   # type check and tests, the sample abstract's included
+bun run jive:cicd:audit   # type check, tests, lint and format check, the sample abstract's included
 bun run jive:cicd:build   # jive-abstract-library's build, then the template step into dist/base/template
 ```
 
 Run tests and builds on a person's machine with `HOME` set to a scratch folder inside the package (`.scratch/` is
 gitignored).
+
+This package's audit script runs `jive-library` rather than its own hook, so a mistake in the hook can't skip the audit
+that would find it. `src/internal/commands/created-abstract.test.ts` creates an abstract from `src/template/` and runs the
+real audit in it and in a package of its kind.

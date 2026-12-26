@@ -14,6 +14,7 @@
     "jive:cicd:deploy": "jive-widget cicd deploy"
   },
   "devDependencies": {
+    "@types/bun": "^1.4.4",
     "jive-abstract-widget": "0.1.0"
   },
   "jive": {

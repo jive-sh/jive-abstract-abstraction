@@ -4,7 +4,7 @@ import { TEMPLATE_DIRECTORY, TEMPLATE_SOURCE_DIRECTORY, type AbstractConfig } fr
 import { encodeTemplate, type TemplateFile } from "./template-format";
 
 /**
- * jive-abstract-library builds the package it publishes into dist/base, and 0.14.5 exports neither name; its build
+ * jive-abstract-library builds the package it publishes into dist/base, and 0.19.0 exports neither name; its build
  * also copies the whole of src/ there (and tsc emits src/ into dist/base/dist), the sample included.
  */
 const BUILT_PACKAGE_DIRECTORY = join("dist", "base");
