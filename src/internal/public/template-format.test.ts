@@ -32,13 +32,13 @@ describe("encodeTemplate", () => {
 
   test("replaces literals in file and folder names with {input}, each name on its own, and names every file .ejs", () => {
     const { files } = encodeTemplate({
-      files: [{ path: "src/entrypoints/jive-widget.ts", contents: "" }, { path: "widget/widget.md", contents: "" }],
+      files: [
+        { path: "src/entrypoints/jive-widget.ts", contents: "" },
+        { path: "widget/widget.md", contents: "" },
+      ],
       replacements: { widget: "kind" },
     });
-    expect(files.map((file) => file.path)).toEqual([
-      "src/entrypoints/jive-{kind}.ts.ejs",
-      "{kind}/{kind}.md.ejs",
-    ]);
+    expect(files.map((file) => file.path)).toEqual(["src/entrypoints/jive-{kind}.ts.ejs", "{kind}/{kind}.md.ejs"]);
   });
 
   test("writes no name GitHub's artifact upload or Windows refuses, whatever the sample's names hold", () => {
@@ -109,15 +109,50 @@ describe("renderTemplate", () => {
     expect(rendered).toEqual(Result.succeed([{ path: "gizmo.ts", contents: "gizmo|" }]));
   });
 
-  const failures: ReadonlyArray<{ readonly name: string; readonly path: string; readonly inputs: { readonly [name: string]: string }; readonly message: string }> = [
+  const failures: ReadonlyArray<{
+    readonly name: string;
+    readonly path: string;
+    readonly inputs: { readonly [name: string]: string };
+    readonly message: string;
+  }> = [
     { name: "a file without .ejs", path: "a.ts", inputs: {}, message: "a.ts is not a template file: every file of a built template ends in .ejs" },
     { name: "a missing input", path: "{kind}.ts.ejs", inputs: {}, message: "Cannot render the name {kind}.ts.ejs: the input kind is not given" },
-    { name: "a missing input named like a built-in", path: "{toString}.ts.ejs", inputs: {}, message: "Cannot render the name {toString}.ts.ejs: the input toString is not given" },
-    { name: "a { that starts no tag", path: "{-a.ts.ejs", inputs: {}, message: 'Cannot render the name {-a.ts.ejs: a "{" starts no {input} tag (a "{" in the name itself is written "{{")' },
-    { name: "two problems in one name, naming both", path: "{-{kind}.ts.ejs", inputs: {}, message: 'Cannot render the name {-{kind}.ts.ejs: a "{" starts no {input} tag (a "{" in the name itself is written "{{"); the input kind is not given' },
-    { name: "a name that leaves the package", path: "{kind}/a.ts.ejs", inputs: { kind: ".." }, message: '{kind}/a.ts.ejs renders to the name "..", which is not one file or folder name' },
-    { name: "a name holding a slash", path: "{kind}.ts.ejs", inputs: { kind: "a/b" }, message: '{kind}.ts.ejs renders to the name "a/b.ts", which is not one file or folder name' },
-    { name: "an empty name", path: "{kind}/a.ts.ejs", inputs: { kind: "" }, message: '{kind}/a.ts.ejs renders to the name "", which is not one file or folder name' },
+    {
+      name: "a missing input named like a built-in",
+      path: "{toString}.ts.ejs",
+      inputs: {},
+      message: "Cannot render the name {toString}.ts.ejs: the input toString is not given",
+    },
+    {
+      name: "a { that starts no tag",
+      path: "{-a.ts.ejs",
+      inputs: {},
+      message: 'Cannot render the name {-a.ts.ejs: a "{" starts no {input} tag (a "{" in the name itself is written "{{")',
+    },
+    {
+      name: "two problems in one name, naming both",
+      path: "{-{kind}.ts.ejs",
+      inputs: {},
+      message: 'Cannot render the name {-{kind}.ts.ejs: a "{" starts no {input} tag (a "{" in the name itself is written "{{"); the input kind is not given',
+    },
+    {
+      name: "a name that leaves the package",
+      path: "{kind}/a.ts.ejs",
+      inputs: { kind: ".." },
+      message: '{kind}/a.ts.ejs renders to the name "..", which is not one file or folder name',
+    },
+    {
+      name: "a name holding a slash",
+      path: "{kind}.ts.ejs",
+      inputs: { kind: "a/b" },
+      message: '{kind}.ts.ejs renders to the name "a/b.ts", which is not one file or folder name',
+    },
+    {
+      name: "an empty name",
+      path: "{kind}/a.ts.ejs",
+      inputs: { kind: "" },
+      message: '{kind}/a.ts.ejs renders to the name "", which is not one file or folder name',
+    },
   ];
   test.each(failures)("fails for $name", ({ path, inputs, message }) => {
     expect(render({ path, contents: "", inputs })).toEqual(Result.fail(message));
@@ -135,6 +170,5 @@ describe("renderTemplate", () => {
 });
 
 test("templateInputNames lists each input once, in the order the replacements first name it", () => {
-  expect(templateInputNames({ "jive-abstract-widget": "packageName", widget: "kind", "Widget Inc": "packageName" }))
-    .toEqual(["packageName", "kind"]);
+  expect(templateInputNames({ "jive-abstract-widget": "packageName", widget: "kind", "Widget Inc": "packageName" })).toEqual(["packageName", "kind"]);
 });

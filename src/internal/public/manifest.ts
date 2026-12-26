@@ -22,7 +22,8 @@ const INPUT_NAME = new RegExp(`^${INPUT_NAME_PATTERN}$`);
 
 /** The name of one value `jive create` asks for: an EJS variable in the template, and the `--<name>` flag that gives it. */
 const InputName = Schema.String.check(Schema.isPattern(INPUT_NAME)).annotate({
-  description: 'An input jive create asks for, e.g. "packageName"; `jive create <kind> --packageName <value>` gives it without asking. Letters, digits, _ and $, not starting with a digit.',
+  description:
+    'An input jive create asks for, e.g. "packageName"; `jive create <kind> --packageName <value>` gives it without asking. Letters, digits, _ and $, not starting with a digit.',
 });
 
 /**
@@ -30,14 +31,17 @@ const InputName = Schema.String.check(Schema.isPattern(INPUT_NAME)).annotate({
  * rather than the key schema: decoding skips keys that fail a key-schema check without saying so.
  */
 const Replacements = Schema.Record(Schema.String, InputName)
-  .check(Schema.makeFilter((replacements: { readonly [literal: string]: string }) => {
-    const bad = Object.keys(replacements).filter((literal) => literal.length === 0 || literal.includes("/"));
-    return bad.length === 0
-      ? true
-      : `replacement literals must be non-empty and contain no "/" (a literal is matched within one file or folder name): ${bad.map((literal) => JSON.stringify(literal)).join(", ")}`;
-  }))
+  .check(
+    Schema.makeFilter((replacements: { readonly [literal: string]: string }) => {
+      const bad = Object.keys(replacements).filter((literal) => literal.length === 0 || literal.includes("/"));
+      return bad.length === 0
+        ? true
+        : `replacement literals must be non-empty and contain no "/" (a literal is matched within one file or folder name): ${bad.map((literal) => JSON.stringify(literal)).join(", ")}`;
+    }),
+  )
   .annotate({
-    description: 'Maps literal text in the sample package at src/template/ to the input that replaces it, e.g. {"example-library": "packageName"}. The build replaces each literal in every file\'s contents and in every file and folder name, longest literal first, and fails when a literal never appears.',
+    description:
+      'Maps literal text in the sample package at src/template/ to the input that replaces it, e.g. {"example-library": "packageName"}. The build replaces each literal in every file\'s contents and in every file and folder name, longest literal first, and fails when a literal never appears.',
   });
 
 /** The `jive.abstract` block. */

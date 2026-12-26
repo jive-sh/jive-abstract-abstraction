@@ -35,10 +35,4 @@ export {
 
 export { buildTemplate } from "./internal/public/template-build";
 
-export {
-  encodeTemplate,
-  renderTemplate,
-  templateInputNames,
-  type EncodedTemplate,
-  type TemplateFile,
-} from "./internal/public/template-format";
+export { encodeTemplate, renderTemplate, templateInputNames, type EncodedTemplate, type TemplateFile } from "./internal/public/template-format";

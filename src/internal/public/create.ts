@@ -89,10 +89,12 @@ export function createInputs(input: {
     return Result.fail(`${badNames.map((name) => JSON.stringify(name)).join(", ")}: an input name is letters, digits, _ and $, not starting with a digit`);
   }
   const names = [...new Set([...templateInputNames(input.replacements), ...Object.keys(input.declared)])];
-  return Result.succeed(names.map((name) => ({
-    name,
-    input: Option.getOrElse(Record.get(input.declared, name), () => CreateInput.FreeText()),
-  })));
+  return Result.succeed(
+    names.map((name) => ({
+      name,
+      input: Option.getOrElse(Record.get(input.declared, name), () => CreateInput.FreeText()),
+    })),
+  );
 }
 
 /** A function's parameters and what it returns can't be checked before it runs, so a schema checks only that it is one. */
@@ -101,10 +103,15 @@ function functionSchema<F>(expected: string) {
 }
 
 const AbstractCreateExport = Schema.Struct({
-  inputs: Schema.Record(Schema.String, Schema.Union([
-    Schema.TaggedStruct("FreeText", {}),
-    Schema.TaggedStruct("Choice", { options: functionSchema<Extract<CreateInput, { readonly _tag: "Choice" }>["options"]>("a generator function returning the options") }),
-  ])),
+  inputs: Schema.Record(
+    Schema.String,
+    Schema.Union([
+      Schema.TaggedStruct("FreeText", {}),
+      Schema.TaggedStruct("Choice", {
+        options: functionSchema<Extract<CreateInput, { readonly _tag: "Choice" }>["options"]>("a generator function returning the options"),
+      }),
+    ]),
+  ),
   afterTemplate: functionSchema<AbstractCreate["afterTemplate"]>("a generator function, the post-template hook"),
 });
 const isAbstractCreate = Schema.is(AbstractCreateExport);

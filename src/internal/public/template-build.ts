@@ -30,7 +30,9 @@ export function buildTemplate(input: {
     const sourceDir = resolve(input.rootDir, TEMPLATE_SOURCE_DIRECTORY);
     const builtDir = resolve(input.rootDir, BUILT_PACKAGE_DIRECTORY);
     if (!(yield* fsOp(fs.exists(sourceDir)))) {
-      return yield* Effect.fail(`${TEMPLATE_SOURCE_DIRECTORY}/ is missing: an abstract keeps a working sample package of its kind there, which its build turns into the template jive create renders`);
+      return yield* Effect.fail(
+        `${TEMPLATE_SOURCE_DIRECTORY}/ is missing: an abstract keeps a working sample package of its kind there, which its build turns into the template jive create renders`,
+      );
     }
     if (!(yield* fsOp(fs.exists(resolve(builtDir, "package.json"))))) {
       return yield* Effect.fail(`${BUILT_PACKAGE_DIRECTORY}/package.json is missing: the template step runs after jive-abstract-library's build`);
@@ -42,9 +44,9 @@ export function buildTemplate(input: {
     });
     if (literalsNeverFound.length > 0) {
       return yield* Effect.fail(
-        `jive.abstract.replacements names ${literalsNeverFound.map((literal) => JSON.stringify(literal)).join(", ")},`
-        + ` which ${literalsNeverFound.length === 1 ? "appears" : "appear"} nowhere in ${TEMPLATE_SOURCE_DIRECTORY}/,`
-        + " neither in a file nor in a file or folder name; remove the replacement, or use the literal in the sample",
+        `jive.abstract.replacements names ${literalsNeverFound.map((literal) => JSON.stringify(literal)).join(", ")},` +
+          ` which ${literalsNeverFound.length === 1 ? "appears" : "appear"} nowhere in ${TEMPLATE_SOURCE_DIRECTORY}/,` +
+          " neither in a file nor in a file or folder name; remove the replacement, or use the literal in the sample",
       );
     }
 
@@ -62,7 +64,12 @@ export function buildTemplate(input: {
     const noFilesList = () => `${manifestPath} has no "files" list; was it written by jive-abstract-library's build?`;
     const manifest = yield* pipe(
       fsOp(fs.readFileString(manifestPath)),
-      Effect.flatMap(flow(Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown)), Effect.mapError(() => `${manifestPath} is not JSON`))),
+      Effect.flatMap(
+        flow(
+          Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown)),
+          Effect.mapError(() => `${manifestPath} is not JSON`),
+        ),
+      ),
       Effect.flatMap(flow(Schema.decodeUnknownEffect(BuiltManifest), Effect.mapError(noFilesList))),
     );
     const { files: published } = yield* pipe(Schema.decodeUnknownEffect(BuiltManifestFiles)(manifest), Effect.mapError(noFilesList));
@@ -83,16 +90,17 @@ function readTree(dir: string): Effect.Effect<ReadonlyArray<TemplateFile>, strin
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const files: Array<TemplateFile> = [];
-    const walk = (current: string): Effect.Effect<void, string> => Effect.gen(function* () {
-      for (const child of [...(yield* fsOp(fs.readDirectory(current)))].sort()) {
-        const path = resolve(current, child);
-        if ((yield* fsOp(fs.stat(path))).type === "Directory") {
-          if (!SKIPPED_DIRECTORIES.includes(child)) yield* walk(path);
-        } else {
-          files.push({ path: relative(dir, path).split(sep).join("/"), contents: yield* fsOp(fs.readFileString(path)) });
+    const walk = (current: string): Effect.Effect<void, string> =>
+      Effect.gen(function* () {
+        for (const child of [...(yield* fsOp(fs.readDirectory(current)))].sort()) {
+          const path = resolve(current, child);
+          if ((yield* fsOp(fs.stat(path))).type === "Directory") {
+            if (!SKIPPED_DIRECTORIES.includes(child)) yield* walk(path);
+          } else {
+            files.push({ path: relative(dir, path).split(sep).join("/"), contents: yield* fsOp(fs.readFileString(path)) });
+          }
         }
-      }
-    });
+      });
     yield* walk(dir);
     return files;
   });

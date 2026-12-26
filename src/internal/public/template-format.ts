@@ -50,13 +50,16 @@ export function encodeTemplate(input: {
   const found = new Set<string>();
   const encoder = (opening: string, escaped: string, tag: (inputName: string) => string) => {
     const pattern = new RegExp([...literals, opening].map(escapeRegExp).join("|"), "g");
-    return (text: string): string => text.replace(pattern, (match) => Option.match(Record.get(input.replacements, match), {
-      onNone: () => escaped,
-      onSome: (inputName) => {
-        found.add(match);
-        return tag(inputName);
-      },
-    }));
+    return (text: string): string =>
+      text.replace(pattern, (match) =>
+        Option.match(Record.get(input.replacements, match), {
+          onNone: () => escaped,
+          onSome: (inputName) => {
+            found.add(match);
+            return tag(inputName);
+          },
+        }),
+      );
   };
   const encodeContents = encoder(EJS_OPENING_DELIMITER, `${EJS_OPENING_DELIMITER}%`, (inputName) => `<%= ${inputName} %>`);
   const encodeName = encoder(NAME_TAG_OPENING, `${NAME_TAG_OPENING}${NAME_TAG_OPENING}`, (inputName) => `{${inputName}}`);
@@ -77,23 +80,25 @@ export function renderTemplate(input: {
   readonly files: ReadonlyArray<TemplateFile>;
   readonly inputs: { readonly [inputName: string]: string };
 }): Effect.Effect<ReadonlyArray<TemplateFile>, string> {
-  return Effect.forEach(input.files, (file) => Effect.gen(function* () {
-    if (!file.path.endsWith(TEMPLATE_FILE_SUFFIX)) {
-      return yield* Effect.fail(`${file.path} is not a template file: every file of a built template ends in ${TEMPLATE_FILE_SUFFIX}`);
-    }
-    const segments: Array<string> = [];
-    for (const segment of file.path.slice(0, -TEMPLATE_FILE_SUFFIX.length).split("/")) {
-      const rendered = yield* renderName({ name: segment, inputs: input.inputs, location: `the name ${file.path}` });
-      if (rendered === "" || rendered === "." || rendered === ".." || rendered.includes("/") || rendered.includes("\\")) {
-        return yield* Effect.fail(`${file.path} renders to the name ${JSON.stringify(rendered)}, which is not one file or folder name`);
+  return Effect.forEach(input.files, (file) =>
+    Effect.gen(function* () {
+      if (!file.path.endsWith(TEMPLATE_FILE_SUFFIX)) {
+        return yield* Effect.fail(`${file.path} is not a template file: every file of a built template ends in ${TEMPLATE_FILE_SUFFIX}`);
       }
-      segments.push(rendered);
-    }
-    return {
-      path: segments.join("/"),
-      contents: yield* render({ text: file.contents, inputs: input.inputs, location: file.path }),
-    };
-  }));
+      const segments: Array<string> = [];
+      for (const segment of file.path.slice(0, -TEMPLATE_FILE_SUFFIX.length).split("/")) {
+        const rendered = yield* renderName({ name: segment, inputs: input.inputs, location: `the name ${file.path}` });
+        if (rendered === "" || rendered === "." || rendered === ".." || rendered.includes("/") || rendered.includes("\\")) {
+          return yield* Effect.fail(`${file.path} renders to the name ${JSON.stringify(rendered)}, which is not one file or folder name`);
+        }
+        segments.push(rendered);
+      }
+      return {
+        path: segments.join("/"),
+        contents: yield* render({ text: file.contents, inputs: input.inputs, location: file.path }),
+      };
+    }),
+  );
 }
 
 /** Renders one built file or folder name: `{{` becomes `{`, and `{input}` becomes that input's value. */

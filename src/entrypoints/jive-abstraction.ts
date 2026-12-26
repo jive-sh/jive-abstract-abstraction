@@ -19,8 +19,9 @@ const jiveAbstraction = Cli.make("jive-abstraction", {
 
 BunRuntime.runMain(pipe(Cli.run(jiveAbstraction, { version }), Effect.provide(Cli.terminalLogger), Effect.provide(BunServices.layer)), {
   // A pipeline step waits for the process, not for whatever the command leaves open.
-  teardown: (exit, onExit) => Runtime.defaultTeardown(exit, (code) => {
-    onExit(code);
-    process.exit(code);
-  }),
+  teardown: (exit, onExit) =>
+    Runtime.defaultTeardown(exit, (code) => {
+      onExit(code);
+      process.exit(code);
+    }),
 });

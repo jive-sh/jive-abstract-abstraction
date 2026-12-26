@@ -25,10 +25,9 @@ const builtAbstract: { readonly [path: string]: string } = {
 async function build(input: { readonly files: { readonly [path: string]: string }; readonly replacements: { readonly [literal: string]: string } }) {
   const rootDir = join(scratchRoot, crypto.randomUUID());
   await Promise.all(Object.entries(input.files).map(([path, contents]) => Bun.write(join(rootDir, path), contents)));
-  const result = await Effect.runPromise(Effect.result(Effect.provide(
-    buildTemplate({ rootDir, abstract: { replacements: input.replacements } }),
-    BunFileSystem.layer,
-  )));
+  const result = await Effect.runPromise(
+    Effect.result(Effect.provide(buildTemplate({ rootDir, abstract: { replacements: input.replacements } }), BunFileSystem.layer)),
+  );
   return {
     result,
     manifestPath: join(rootDir, BUILT_MANIFEST),
@@ -68,7 +67,10 @@ test("writes the sample as .ejs files under dist/base/template, records the repl
 
 test("keeps every other field of the built package.json where and as it was, and lists template once", async () => {
   const { read } = await build({
-    files: { ...builtAbstract, [BUILT_MANIFEST]: '{"zeta":{"value":null,"list":[1,{"files":[]}]},"jive":{"old":true},"files":["template","dist"],"name":"widget","alpha":null}' },
+    files: {
+      ...builtAbstract,
+      [BUILT_MANIFEST]: '{"zeta":{"value":null,"list":[1,{"files":[]}]},"jive":{"old":true},"files":["template","dist"],"name":"widget","alpha":null}',
+    },
     replacements: { widget: "kind" },
   });
   expect(read(BUILT_MANIFEST)).toBe(`{
