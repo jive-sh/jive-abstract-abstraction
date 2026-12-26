@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { Effect, Record } from "effect";
+import { Effect, Record, Schema } from "effect";
 import { currentEnvironment } from "jive-abstract-library";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -75,11 +75,36 @@ async function auditWith(input: { readonly directory: string; readonly command: 
   return result;
 }
 
+/** What an abstract publishes of itself for the install and for `jive create`. */
+const Published = Schema.fromJsonString(Schema.Struct({ jive: Schema.Record(Schema.String, Schema.Unknown), files: Schema.Array(Schema.String) }));
+
 const NULL_SOURCE = "/** The banner. */\nexport const banner = null;\n";
 
 test("the sample abstract depends on this version of this package, and on the jive-abstract-library this one runs", () => {
   expect(samplePackageJson.devDependencies["jive-abstract-abstraction"]).toBe(packageJson.version);
   expect(samplePackageJson.dependencies["jive-abstract-library"]).toBe(packageJson.dependencies["jive-abstract-library"]);
+});
+
+/** Names a daemon, and leaves out this package, whose version npm has only once it is released: the build ends by installing what it built. */
+const withDaemon = (manifest: string) =>
+  manifest.replace('"daemons": []', '"daemons": ["gizmo-keeper"]').replace(/\n *"jive-abstract-abstraction": "[^"]+",/, "");
+
+test("the build of an abstract with a command and a daemon publishes both beside its template, for the install to set up", async () => {
+  const directory = join(scratch, "with-a-daemon");
+  const own = await readFiles(abstract);
+  const files = own.map(({ path, contents }) => ({ path, contents: path === "package.json" ? withDaemon(contents) : contents }));
+  const daemon = { path: "src/daemons/gizmo-keeper.ts", contents: 'process.stdout.write("keeping\\n");\n' };
+  await install({ directory, files: [...files, daemon], abstractName: packageJson.name, abstractDirectory: packageRoot });
+  const { exitCode, output } = await run(["bun", cli, "cicd", "build"], { cwd: directory });
+  expect({ exitCode, output: exitCode === 0 ? "" : output }).toEqual({ exitCode: 0, output: "" });
+
+  const published = Schema.decodeSync(Published)(await Bun.file(join(directory, "dist/base/package.json")).text());
+  expect(published.files).toContain("template");
+  expect(published.jive).toEqual({
+    daemons: ["gizmo-keeper"],
+    completionCommands: [`jive-${KIND}`],
+    abstract: { replacements: { [`example-${KIND}`]: "packageName" } },
+  });
 });
 
 describe("the audit of a new abstract", () => {

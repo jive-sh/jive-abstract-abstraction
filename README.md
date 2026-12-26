@@ -49,7 +49,8 @@ fails the format check, so keep a replaced literal off long lines.
    upload refuses a file name holding `<`, `>` or `:`, and Windows can't unpack one.
 3. It fails the build, writing nothing, when a literal appears nowhere, neither in a file nor in a name.
 4. It writes each file as `dist/base/template/<path>.ejs`, adds `template` to `dist/base/package.json`'s `files`, and
-   records the replacements there as `jive.abstract`, which is where `jive create` reads them. The copies of the sample
+   records the replacements there as `jive.abstract`, which is where `jive create` reads them. The rest of `jive` stays as
+   jive-abstract-library wrote it: the daemons and the commands with Tab completion that an install sets up. The copies of the sample
    that jive-abstract-library's build put in `dist/base/src/template` and `dist/base/dist/template` are removed.
 
 Because the template step writes `template`, `jive.library.copy` can't name it: the build fails, before

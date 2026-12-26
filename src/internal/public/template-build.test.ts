@@ -65,11 +65,12 @@ test("writes the sample as .ejs files under dist/base/template, records the repl
 `);
 });
 
-test("keeps every other field of the built package.json where and as it was, and lists template once", async () => {
+test("keeps every other field of the built package.json where and as it was, the install's too, and lists template once", async () => {
   const { read } = await build({
     files: {
       ...builtAbstract,
-      [BUILT_MANIFEST]: '{"zeta":{"value":null,"list":[1,{"files":[]}]},"jive":{"old":true},"files":["template","dist"],"name":"widget","alpha":null}',
+      [BUILT_MANIFEST]:
+        '{"zeta":{"value":null,"list":[1,{"files":[]}]},"jive":{"daemons":["keeper"],"abstract":{"replacements":{"old":"kind"}},"completionCommands":["jive-widget"]},"files":["template","dist"],"name":"widget","alpha":null}',
     },
     replacements: { widget: "kind" },
   });
@@ -84,11 +85,17 @@ test("keeps every other field of the built package.json where and as it was, and
     ]
   },
   "jive": {
+    "daemons": [
+      "keeper"
+    ],
     "abstract": {
       "replacements": {
         "widget": "kind"
       }
-    }
+    },
+    "completionCommands": [
+      "jive-widget"
+    ]
   },
   "files": [
     "template",
@@ -126,6 +133,11 @@ describe("a built package.json the template step can't read", () => {
     { name: "is a list", manifest: '["dist"]', problem: NO_FILES },
     { name: "has no files", manifest: '{"name":"widget"}', problem: NO_FILES },
     { name: "has files that are not a list of names", manifest: '{"files":[1]}', problem: NO_FILES },
+    {
+      name: "has a jive block that is no object",
+      manifest: '{"files":[],"jive":[]}',
+      problem: `has a "jive" that is no object; was it written by jive-abstract-library's build?`,
+    },
   ])("fails, saying so, when it $name", async ({ manifest, problem }) => {
     const { result, manifestPath, read } = await build({ files: { ...builtAbstract, [BUILT_MANIFEST]: manifest }, replacements: { widget: "kind" } });
     expect(Result.isFailure(result) && result.failure).toBe(`${manifestPath} ${problem}`);

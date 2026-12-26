@@ -13,13 +13,17 @@ const SKIPPED_DIRECTORIES = ["node_modules"];
 /** The built package.json, every field in the order it was written: a Struct would move the ones it names to the front. */
 const BuiltManifest = Schema.Record(Schema.String, Schema.Unknown);
 const BuiltManifestFiles = Schema.Struct({ files: Schema.Array(Schema.String) });
+/** What jive-abstract-library's build wrote for its install step: the package's daemons, and the commands with Tab completion. A package without commands has none. */
+const BuiltManifestJive = Schema.Struct({
+  jive: Schema.Record(Schema.String, Schema.Unknown).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
+});
 
 /**
  * The template step: after jive-abstract-library has built the abstract into dist/base, writes the sample package at
  * src/template/ there as dist/base/template/, every file `.ejs` with each replacement literal turned into its input's
- * tag, and records the replacements in dist/base/package.json, where `jive create` reads them. Fails, writing nothing,
- * when a literal never appears in the sample. The copies of the sample the library build left in dist/base are
- * removed, so the package ships the sample once, as the template.
+ * tag, and records the replacements in dist/base/package.json, where `jive create` reads them, beside what that build
+ * wrote there for the install. Fails, writing nothing, when a literal never appears in the sample. The copies of the
+ * sample the library build left in dist/base are removed, so the package ships the sample once, as the template.
  */
 export function buildTemplate(input: {
   readonly rootDir: string;
@@ -73,10 +77,14 @@ export function buildTemplate(input: {
       Effect.flatMap(flow(Schema.decodeUnknownEffect(BuiltManifest), Effect.mapError(noFilesList))),
     );
     const { files: published } = yield* pipe(Schema.decodeUnknownEffect(BuiltManifestFiles)(manifest), Effect.mapError(noFilesList));
+    const { jive } = yield* pipe(
+      Schema.decodeUnknownEffect(BuiltManifestJive)(manifest),
+      Effect.mapError(() => `${manifestPath} has a "jive" that is no object; was it written by jive-abstract-library's build?`),
+    );
     const updated = {
       ...manifest,
       files: published.includes(TEMPLATE_DIRECTORY) ? published : [...published, TEMPLATE_DIRECTORY],
-      jive: { abstract: input.abstract },
+      jive: { ...jive, abstract: input.abstract },
     };
     yield* fsOp(fs.writeFileString(manifestPath, `${Formatter.formatJson(updated, { space: 2 })}\n`));
 
