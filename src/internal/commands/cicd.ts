@@ -1,5 +1,13 @@
 import { BunFileSystem } from "@effect/platform-bun";
-import { loadPackageJson, makeCicdCommandFactory, packageRootDir, resolveCopyEntries, runLibraryHook, type LibraryHook } from "jive-abstract-library";
+import {
+  loadPackageJson,
+  makeCicdCommandFactory,
+  packageRootDir,
+  resolveCopyEntries,
+  runLibraryHook,
+  withCiStepTiming,
+  type LibraryHook,
+} from "jive-abstract-library";
 import { PackageJsonSchema, TEMPLATE_STEP_OUTPUTS } from "../public/manifest";
 import { buildTemplate } from "../public/template-build";
 
@@ -26,8 +34,9 @@ function* checkCopy() {
 }
 
 function* templateStep() {
+  const rootDir = yield* packageRootDir;
   const { jive } = yield* loadManifest();
-  yield* buildTemplate({ rootDir: yield* packageRootDir, abstract: jive.abstract });
+  yield* withCiStepTiming("build:template", buildTemplate({ rootDir, abstract: jive.abstract }));
 }
 
 function delegatingHook(hook: LibraryHook, description: string) {

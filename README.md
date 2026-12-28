@@ -62,7 +62,9 @@ name's `{input}` tags, and writes the package
 at `packages/<its package.json name>` in the workspace.
 
 The other hooks are jive-abstract-library's, run the same way. `jive-abstraction build-template` runs only the
-template step, for an abstract whose own build runs first (jive-abstract-library's does).
+template step, for an abstract whose own build runs first (jive-abstract-library's does). When Jive's reusable pipeline
+sets `JIVE_CI_STEP_TIMINGS_FILE`, the template step records the `build:template` sub-step duration via
+`jive-abstract-library`'s fail-open `withCiStepTiming` helper.
 
 The exports in [`src/index.ts`](src/index.ts) are the manifest schema (`PackageJsonSchema`, `AbstractSchema`), the
 template step (`buildTemplate`), the template format in both directions (`encodeTemplate`, `renderTemplate`,
