@@ -1,10 +1,12 @@
 import { Effect, Runtime, Schema, pipe } from "effect";
 import { BunFileSystem, BunRuntime, BunServices } from "@effect/platform-bun";
 import { Cli, loadPackageJson, makeCicdCommandFactory, runLibraryHook } from "jive-abstract-library";
-import { version } from "../../package.json";
+import { name as PACKAGE_NAME, version } from "../../package.json";
 import { PackageJsonSchema } from "../index";
 
-const { makeCicdCommand, makePipelineCommand, makeDeployCommand, makeDeployPlanCommand } = makeCicdCommandFactory(BunFileSystem.layer);
+const { makeCicdCommand, makePipelineCommand, makeDeployCommand, makeDeployPlanCommand } = makeCicdCommandFactory(BunFileSystem.layer, {
+  abstraction: PACKAGE_NAME,
+});
 
 /** The six hooks Jive's reusable pipeline calls on a widget package, by the names `CICD_API.md` gives them. */
 const cicd = {

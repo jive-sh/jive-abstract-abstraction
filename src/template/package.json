@@ -11,12 +11,12 @@
   },
   "dependencies": {
     "@effect/platform-bun": "^4.1.4",
-    "jive-abstract-library": "0.28.0"
+    "jive-abstract-library": "0.30.1"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",
     "effect": "^4.1.4",
-    "jive-abstract-abstraction": "0.9.0",
+    "jive-abstract-abstraction": "0.10.0",
     "typescript": "^5.9.3"
   },
   "scripts": {

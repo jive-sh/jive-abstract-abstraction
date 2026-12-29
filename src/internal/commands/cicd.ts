@@ -8,6 +8,7 @@ import {
   withCiStepTiming,
   type LibraryHook,
 } from "jive-abstract-library";
+import { name as PACKAGE_NAME } from "../../../package.json";
 import { PackageJsonSchema, TEMPLATE_STEP_OUTPUTS } from "../public/manifest";
 import { buildTemplate } from "../public/template-build";
 
@@ -17,7 +18,7 @@ import { buildTemplate } from "../public/template-build";
  * package depends on, whichever one the abstract itself installs, so every abstract is checked by the same rules.
  */
 
-const { makeCicdCommand } = makeCicdCommandFactory(BunFileSystem.layer);
+const { makeCicdCommand } = makeCicdCommandFactory(BunFileSystem.layer, { abstraction: PACKAGE_NAME });
 
 /** Checks package.json against this abstract's schema, the `jive.abstract` block included, and returns it. */
 function* loadManifest() {
