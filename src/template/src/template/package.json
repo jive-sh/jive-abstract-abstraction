@@ -6,7 +6,7 @@
   "description": "A widget package, built and deployed by jive-abstract-widget.",
   "type": "module",
   "scripts": {
-    "jive:cicd:get-config": "jive-widget cicd get-config",
+    "jive:cicd:build:plan": "jive-widget cicd build-plan",
     "jive:cicd:build": "jive-widget cicd build",
     "jive:cicd:audit": "jive-widget cicd audit",
     "jive:cicd:deploy:plan": "jive-widget cicd deploy-plan",
@@ -17,20 +17,5 @@
     "@types/bun": "^1.4.4",
     "jive-abstract-widget": "0.1.0"
   },
-  "jive": {
-    "cicd": {
-      "deploy": {
-        "verb": "Deploy to",
-        "branches": {
-          "main": [
-            "Production"
-          ]
-        },
-        "previews": false,
-        "sequentially": true
-      },
-      "runsOnPullRequests": true,
-      "runsOn": "ubuntu-latest"
-    }
-  }
+  "jive": {}
 }

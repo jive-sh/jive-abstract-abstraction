@@ -12,8 +12,11 @@ a library that implements the six CI/CD hooks for one kind of package; what this
 - **`jive.abstract.replacements` in its package.json.** This maps literal text in the sample to the input that takes
   its place: `{"example-library": "packageName"}` makes `jive create library` ask for `packageName` (or take
   `--packageName <value>`) and put the answer wherever the sample says `example-library`.
-- **Its six scripts pointing at this CLI**, e.g. `"jive:cicd:build": "jive-abstraction cicd build"`, plus
-  `"dev": "jive-abstraction dev"`.
+- **Its six plan-driven scripts pointing at this CLI** (`jive:cicd:build:plan`, `jive:cicd:build`, `jive:cicd:audit`,
+  `jive:cicd:deploy:plan`, `jive:cicd:upload-artifacts`, `jive:cicd:deploy`), e.g.
+  `"jive:cicd:build:plan": "jive-abstraction cicd build-plan"`, plus `"dev": "jive-abstraction dev"`. Migrated
+  abstracts omit `jive.cicd` and `jive:cicd:get-config` from `package.json`; `jive-abstraction cicd get-config`
+  remains available during transition for unmigrated abstracts.
 - **`jive-abstract-library` in its `dependencies`**, since its own CLI is built from that library's exports, and a
   `tsconfig.json` that extends `jive-abstract-library/tsconfig.json`. An abstract without that dependency extends
   `jive-abstract-abstraction/tsconfig.json`, which this package publishes and which says the same.
@@ -61,13 +64,27 @@ leaves it out of the paths `copy` offers.
 name's `{input}` tags, and writes the package
 at `packages/<its package.json name>` in the workspace.
 
-The other hooks are jive-abstract-library's, run the same way. `jive-abstraction build-template` runs only the
-template step, for an abstract whose own build runs first (jive-abstract-library's does). When Jive's reusable pipeline
-sets `JIVE_CI_STEP_TIMINGS_FILE`, the template step records the `build:template` sub-step duration via
-`jive-abstract-library`'s fail-open `withCiStepTiming` helper.
+The other hooks are jive-abstract-library's, run the same way: `build-plan` validates `package.json` (including
+`jive.abstract`) and delegates to `jive-library cicd build-plan` for parallel AoT platform builds, `deploy-plan`
+delegates to `jive-library cicd deploy-plan` (emitting a `UnifiedDeployPlan` in plan mode, or the legacy
+per-environment `DeployPlan` when `JIVE_DEPLOY_ENVIRONMENT` is set), and `get-config` remains as a transitional
+fallback for unmigrated abstracts.
+
+`jive-abstraction build-template` runs only the template step, for an abstract whose own build runs first
+(jive-abstract-library's does). Both `build-template` and `buildTemplate()` are target-aware via `JIVE_BUILD_TARGET`:
+
+- When `JIVE_BUILD_TARGET` is a cross-compile-only platform leg (`darwin-arm64`, `darwin-x64`, `linux-arm64`,
+  `windows-x64`), `dist/base/` is not built on that leg, so the template step logs a skip message and exits `0`
+  without failing.
+- When `JIVE_BUILD_TARGET` is unset, `base`, or `linux-x64`, the template step builds `dist/base/template/` and
+  records `jive.abstract` in `dist/base/package.json` as normal.
+
+When Jive's reusable pipeline sets `JIVE_CI_STEP_TIMINGS_FILE`, the template step records the `build:template`
+sub-step duration via `jive-abstract-library`'s fail-open `withCiStepTiming` helper.
 
 The exports in [`src/index.ts`](src/index.ts) are the manifest schema (`PackageJsonSchema`, `AbstractSchema`), the
-template step (`buildTemplate`), the template format in both directions (`encodeTemplate`, `renderTemplate`,
+template step and target helpers (`buildTemplate`, `BUILD_TARGET_ENV_VAR_NAME`, `CROSS_COMPILE_ONLY_TARGETS`,
+`isCrossCompileOnlyTarget`), the template format in both directions (`encodeTemplate`, `renderTemplate`,
 `templateInputNames`), and the create code contract below (`AbstractCreate`, `CreateInput`, `JiveAccount`,
 `createInputs`, `ABSTRACT_CREATE_EXPORT`, `readAbstractCreate`), which `@jive-sh/jive`'s `create` command imports.
 
@@ -118,8 +135,9 @@ create code names.
 `src/template/` is a sample abstract, `jive-abstract-widget`, with the CLI `jive-widget` and its own sample widget
 package. The one replacement, `"widget": "kind"`, runs through all of it, so `jive create abstraction --kind gizmo`
 writes `jive-abstract-gizmo` with the CLI `jive-gizmo`, whose own template makes `example-gizmo` packages. The sample's
-audit hook runs jive-abstract-library's audit on a widget package. Its other hooks do nothing yet and its `deploy-plan`
-prints `{"deploy":false}`, so a new abstract's pipeline runs green until its author fills them in.
+audit hook runs jive-abstract-library's audit on a widget package. Its `build-plan` validates the package manifest and
+plans a single `base` task, its unified `deploy-plan` prints `{"tasks":[],"ordering":"sequential"}`, and its other
+hooks do nothing yet, so a new abstract's pipeline runs green until its author fills them in.
 
 A new version of this package changes the sample's `package.json` too, which names this package's version and the
 `jive-abstract-library` it depends on; a test compares them.

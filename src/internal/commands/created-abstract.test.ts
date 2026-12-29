@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { Effect, Record, Schema } from "effect";
-import { currentEnvironment } from "jive-abstract-library";
+import { BuildPlan, UnifiedDeployPlan, currentEnvironment } from "jive-abstract-library";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -144,5 +144,44 @@ describe("the audit a new abstract gives its packages", () => {
     expect(exitCode).toBe(1);
     expect(output).toContain("null is banned");
     expect(output).toContain("src/banner.ts:2:23");
+  });
+});
+
+describe("the plan hooks a new abstract gives its packages", () => {
+  const widgetCli = join(abstract, `src/entrypoints/jive-${KIND}.ts`);
+  const decodeBuildPlan = Schema.decodeUnknownSync(Schema.fromJsonString(BuildPlan), { onExcessProperty: "error" });
+  const decodeUnifiedDeployPlan = Schema.decodeUnknownSync(Schema.fromJsonString(UnifiedDeployPlan), { onExcessProperty: "error" });
+  const pipelineContext = JSON.stringify({
+    provider: "Github",
+    repository: { owner: "jive-sh", name: `example-${KIND}` },
+    sourceBranch: "main",
+    sourceCommitSha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    event: { type: "COMMIT" },
+  });
+
+  async function runPlanHook(hook: string) {
+    const hookEnv = {
+      ...Record.remove(Record.remove(env, "JIVE_DEPLOY_ENVIRONMENT"), "JIVE_PIPELINE_CONTEXT"),
+      JIVE_PIPELINE_CONTEXT: pipelineContext,
+    };
+    const child = Bun.spawn(["bun", widgetCli, "cicd", hook], { cwd: gizmo, env: hookEnv, stdout: "pipe", stderr: "pipe" });
+    const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+    return { exitCode, stdout, stderr };
+  }
+
+  test("build-plan prints a valid BuildPlan with a single base task", async () => {
+    const { exitCode, stdout, stderr } = await runPlanHook("build-plan");
+    expect({ exitCode, stderr: exitCode === 0 ? "" : stderr }).toEqual({ exitCode: 0, stderr: "" });
+    expect(decodeBuildPlan(stdout)).toEqual({
+      tasks: [{ id: "base", runsOn: "ubuntu-latest", requiredSecrets: [] }],
+      ordering: "parallel",
+      assemble: { runsOn: "ubuntu-latest", requiredSecrets: [] },
+    });
+  });
+
+  test("deploy-plan prints a valid empty UnifiedDeployPlan", async () => {
+    const { exitCode, stdout, stderr } = await runPlanHook("deploy-plan");
+    expect({ exitCode, stderr: exitCode === 0 ? "" : stderr }).toEqual({ exitCode: 0, stderr: "" });
+    expect(decodeUnifiedDeployPlan(stdout)).toEqual({ tasks: [], ordering: "sequential" });
   });
 });

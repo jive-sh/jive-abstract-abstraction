@@ -33,6 +33,6 @@ export {
   type PackageJson,
 } from "./internal/public/manifest";
 
-export { buildTemplate } from "./internal/public/template-build";
+export { BUILD_TARGET_ENV_VAR_NAME, CROSS_COMPILE_ONLY_TARGETS, buildTemplate, isCrossCompileOnlyTarget } from "./internal/public/template-build";
 
 export { encodeTemplate, renderTemplate, templateInputNames, type EncodedTemplate, type TemplateFile } from "./internal/public/template-format";

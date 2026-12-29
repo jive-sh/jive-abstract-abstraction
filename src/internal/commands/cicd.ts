@@ -48,15 +48,23 @@ function delegatingHook(hook: LibraryHook, description: string) {
 
 export const buildTemplateCommand = makeCicdCommand(
   "build-template",
-  "after jive-abstract-library's build: write dist/base/template/ from the sample package at src/template/, and record jive.abstract in dist/base/package.json",
+  "after jive-abstract-library's build: write dist/base/template/ from the sample package at src/template/, and record jive.abstract in dist/base/package.json (skips cleanly on cross-compile-only JIVE_BUILD_TARGET legs)",
   templateStep,
 );
 
-/** The six hooks Jive's reusable pipeline calls, by the names `CICD_API.md` gives them. */
+/** The hooks Jive's reusable pipeline calls, by the names `CICD_API.md` gives them. */
 export const cicd = {
+  "build-plan": makeCicdCommand(
+    "build-plan",
+    "check package.json, jive.abstract included, then print the CI/CD build plan as jive-abstract-library does",
+    function* () {
+      yield* loadManifest();
+      yield* runLibraryHook("build-plan");
+    },
+  ),
   "get-config": makeCicdCommand(
     "get-config",
-    "check package.json, jive.abstract included, then print the validated jive config as jive-abstract-library does",
+    "legacy fallback: check package.json, jive.abstract included, then print the validated jive config as jive-abstract-library does",
     function* () {
       yield* loadManifest();
       yield* runLibraryHook("get-config");
@@ -64,7 +72,7 @@ export const cicd = {
   ),
   build: makeCicdCommand(
     "build",
-    "build the abstract with jive-abstract-library, then write its template from src/template/ into dist/base/template/",
+    "build the abstract with jive-abstract-library, then write its template from src/template/ into dist/base/template/ (skipping the template step on cross-compile-only JIVE_BUILD_TARGET legs)",
     function* () {
       yield* checkCopy();
       yield* runLibraryHook("build");
@@ -72,7 +80,10 @@ export const cicd = {
     },
   ),
   audit: delegatingHook("audit", "jive-abstract-library's audit: type-check, test, lint and format-check the abstract, its sample package included"),
-  "deploy-plan": delegatingHook("deploy-plan", "print whether this environment has a version to publish, as jive-abstract-library decides it"),
+  "deploy-plan": delegatingHook(
+    "deploy-plan",
+    "print the unified deploy plan (or legacy per-environment deploy decision when JIVE_DEPLOY_ENVIRONMENT is set), as jive-abstract-library decides it",
+  ),
   "upload-artifacts": delegatingHook("upload-artifacts", "jive-abstract-library's upload-artifacts"),
   deploy: delegatingHook("deploy", "publish the built abstract, its template included, with jive-abstract-library"),
 };

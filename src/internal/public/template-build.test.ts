@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { BunFileSystem } from "@effect/platform-bun";
-import { Effect, Result } from "effect";
+import { Effect, Option, Result } from "effect";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { buildTemplate } from "./template-build";
+import { CROSS_COMPILE_ONLY_TARGETS, buildTemplate, isCrossCompileOnlyTarget } from "./template-build";
 
 const scratchRoot = join(import.meta.dir, "..", "..", "..", ".scratch", `template-build-test-${crypto.randomUUID()}`);
 afterAll(() => rmSync(scratchRoot, { recursive: true, force: true }));
@@ -22,11 +22,14 @@ const builtAbstract: { readonly [path: string]: string } = {
 };
 
 /** Runs the template step on `files`, written to a folder of their own. */
-async function build(input: { readonly files: { readonly [path: string]: string }; readonly replacements: { readonly [literal: string]: string } }) {
+async function build(
+  input: { readonly files: { readonly [path: string]: string }; readonly replacements: { readonly [literal: string]: string } },
+  maybeTarget: Option.Option<string> = Option.none(),
+) {
   const rootDir = join(scratchRoot, crypto.randomUUID());
   await Promise.all(Object.entries(input.files).map(([path, contents]) => Bun.write(join(rootDir, path), contents)));
   const result = await Effect.runPromise(
-    Effect.result(Effect.provide(buildTemplate({ rootDir, abstract: { replacements: input.replacements } }), BunFileSystem.layer)),
+    Effect.result(Effect.provide(buildTemplate({ rootDir, abstract: { replacements: input.replacements } }, maybeTarget), BunFileSystem.layer)),
   );
   return {
     result,
@@ -38,7 +41,7 @@ async function build(input: { readonly files: { readonly [path: string]: string 
 
 test("writes the sample as .ejs files under dist/base/template, records the replacements, and drops the library build's copies", async () => {
   const { result, read, exists } = await build({ files: builtAbstract, replacements: { widget: "kind", "jive-abstract-widget": "packageName" } });
-  expect(result).toEqual(Result.succeed({ fileCount: 2 }));
+  expect(result).toEqual(Result.succeed({ fileCount: 2, skipped: false }));
 
   expect(read("dist/base/template/package.json.ejs")).toBe('{ "name": "<%= packageName %>" }\n');
   expect(read("dist/base/template/src/entrypoints/jive-{kind}.ts.ejs")).toBe('console.log("jive-<%= kind %>");\n');
@@ -142,5 +145,30 @@ describe("a built package.json the template step can't read", () => {
     const { result, manifestPath, read } = await build({ files: { ...builtAbstract, [BUILT_MANIFEST]: manifest }, replacements: { widget: "kind" } });
     expect(Result.isFailure(result) && result.failure).toBe(`${manifestPath} ${problem}`);
     expect(read(BUILT_MANIFEST)).toBe(manifest);
+  });
+});
+
+describe("JIVE_BUILD_TARGET handling", () => {
+  test.each([...CROSS_COMPILE_ONLY_TARGETS, " darwin-arm64 "])(
+    "skips cleanly without requiring dist/base/ when target is cross-compile-only (%s)",
+    async (target) => {
+      expect(isCrossCompileOnlyTarget(target)).toBe(true);
+      const { result, exists } = await build({ files: {}, replacements: { widget: "kind" } }, Option.some(target));
+      expect(result).toEqual(Result.succeed({ fileCount: 0, skipped: true }));
+      expect(exists("dist/base/template")).toBe(false);
+    },
+  );
+
+  test.each([
+    { name: "unset", maybeTarget: Option.none<string>() },
+    { name: "base", maybeTarget: Option.some("base") },
+    { name: "linux-x64", maybeTarget: Option.some("linux-x64") },
+  ])("builds dist/base/template/ when target is $name", async ({ maybeTarget }) => {
+    if (Option.isSome(maybeTarget)) {
+      expect(isCrossCompileOnlyTarget(maybeTarget.value)).toBe(false);
+    }
+    const { result, exists } = await build({ files: builtAbstract, replacements: { widget: "kind", "jive-abstract-widget": "packageName" } }, maybeTarget);
+    expect(result).toEqual(Result.succeed({ fileCount: 2, skipped: false }));
+    expect(exists("dist/base/template/package.json.ejs")).toBe(true);
   });
 });
