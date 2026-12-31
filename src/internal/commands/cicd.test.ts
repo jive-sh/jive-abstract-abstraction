@@ -236,12 +236,14 @@ describe("audit", () => {
     const built = await runHook("build", { cli: withLibrary, cwd: abstract, libraryExitCode: 0, maybeBuildTarget: Option.none() });
     expect(built.exitCode).toBe(0);
 
-    await Bun.write(join(abstract, "src/template/widget.md"), "no matching word here\n");
+    rmSync(join(abstract, "src/template/widget.md"), { force: true });
+    await Bun.write(join(abstract, "src/template/plain.md"), "no matching word here\n");
     try {
       const broken = await runHook("audit", { cli: withLibrary, cwd: abstract, libraryExitCode: 0, maybeBuildTarget: Option.none() });
       expect(broken.exitCode).toBe(1);
       expect(broken.stderr).toContain("appears nowhere in src/template/");
     } finally {
+      rmSync(join(abstract, "src/template/plain.md"), { force: true });
       await Bun.write(join(abstract, "src/template/widget.md"), "a widget\n");
     }
   });
