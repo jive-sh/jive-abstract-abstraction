@@ -16,7 +16,7 @@
   "devDependencies": {
     "@types/bun": "^1.4.4",
     "effect": "^4.1.4",
-    "jive-abstract-abstraction": "0.11.0",
+    "jive-abstract-abstraction": "0.12.0",
     "typescript": "^5.9.3"
   },
   "scripts": {
