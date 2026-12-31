@@ -23,26 +23,43 @@ a library that implements the six CI/CD hooks for one kind of package; what this
 
 ## What the audit does
 
-`jive-abstraction cicd audit` runs
-[jive-abstract-library's audit](https://github.com/jive-sh/jive-abstract-library#the-six-hooks) on the abstract: the type
-check, its tests, the [lint](https://github.com/jive-sh/jive-abstract-library#the-shared-lint-and-format-settings) that
-bans `null`, `undefined` and every optional form, and the format check, on `src/template/` too. **An abstract gets it by
+Jive's platform inheritance flows down four layers:
+
+`jive-abstract-library` -> `jive-abstract-abstraction` -> `jive-abstract-*` -> consumer implementations.
+
+`jive-abstraction cicd audit` is built on `jive-abstract-library`'s `defineAuditCommand` engine. It validates the
+abstract's own `package.json` (including `jive.abstract`, `jive.library.copy` against reserved paths like `template`,
+and `"$schema": "./package.schema.json"`) and verifies `package.schema.json` exists and matches this abstract's
+generated schema (failing with an actionable error telling the user to run `bun run jive:cicd:build` or `bun run dev` if
+missing or stale), delegates to
+[jive-abstract-library's audit](https://github.com/jive-sh/jive-abstract-library#the-six-hooks) (type check, local + CI
+affected-graph tests, the
+[lint](https://github.com/jive-sh/jive-abstract-library#the-shared-lint-and-format-settings) that bans `null`,
+`undefined` and every optional form, and format check, on `src/template/` too), and runs the abstract-specific
+`template-integrity` phase (`audit:template`, scoped via `AuditPhaseTrigger.OnAffectedFiles` to `package.json` and
+`src/template/`) to verify that `src/template/` exists, is non-empty, and matches every literal in
+`jive.abstract.replacements` without mutating `dist/`. Pass `--all` (or set `JIVE_AUDIT_FULL=1`) to force a full audit;
+`jive-abstraction` forwards it cleanly to the delegated `jive-library` audit. (On platform binary `JIVE_BUILD_TARGET`
+legs, it delegates directly to `jive-library cicd audit`'s compiled-binary verification.) **An abstract gets it by
 pointing its audit script here**, `"jive:cicd:audit": "jive-abstraction cicd audit"`: a script that runs `tsc` and
-`bun test` itself lints nothing, whatever version of this package it installs. A check of the abstract's own runs after
-it: `jive-abstraction cicd audit && <the other>`.
+`bun test` itself lints nothing, whatever version of this package it installs.
 
 The rules are those of the `jive-abstract-library` this package depends on, whichever version the abstract installs. All
 six hooks run that version, found from this package's own folder, so `jive-library` need not be on `PATH`.
 
-**An abstract gives its packages the same audit** by running the library's in its own audit hook, before its other checks,
-and by publishing a `tsconfig.json` for them to extend
-([how](https://github.com/jive-sh/jive-abstract-library#for-abstracts-extending-this-one)). A new abstract does both. Its
-template has to pass that audit as rendered, whatever the inputs: an input that makes a line longer than 160 characters
-fails the format check, so keep a replaced literal off long lines.
+**An abstract gives its packages the same audit** by defining its `cicd.audit` command with `defineAuditCommand`
+(re-exported directly from `jive-abstract-abstraction` as well as `jive-abstract-library`), registering any
+domain-specific `lintExtensions` and `phases` on the shared `AuditContext`, and by publishing a `tsconfig.json` for them
+to extend ([how](https://github.com/jive-sh/jive-abstract-library#for-abstracts-extending-this-one)). A new abstract
+does both. Its template has to pass that audit as rendered, whatever the inputs: an input that makes a line longer than
+160 characters fails the format check, so keep a replaced literal off long lines.
 
 ## What the build does
 
-`jive-abstraction cicd build` runs jive-abstract-library's build (`jive-library cicd build`), then the **template step**:
+`jive-abstraction cicd build` validates `package.json` (and writes `package.schema.json`), runs jive-abstract-library's
+build (`jive-library cicd build`), runs the **template step**, and refreshes `package.schema.json` with this abstract's
+full schema (including `jive.abstract` and excluding `template` from `jive.library.copy`) so coding editors validate
+abstract manifests in real time:
 
 1. It reads every file under `src/template/`, skipping `node_modules`.
 2. It replaces each literal with `<%= input %>` in every file's contents, and with `{input}` in every file and folder
@@ -82,11 +99,22 @@ fallback for unmigrated abstracts.
 When Jive's reusable pipeline sets `JIVE_CI_STEP_TIMINGS_FILE`, the template step records the `build:template`
 sub-step duration via `jive-abstract-library`'s fail-open `withCiStepTiming` helper.
 
-The exports in [`src/index.ts`](src/index.ts) are the manifest schema (`PackageJsonSchema`, `AbstractSchema`), the
-template step and target helpers (`buildTemplate`, `BUILD_TARGET_ENV_VAR_NAME`, `CROSS_COMPILE_ONLY_TARGETS`,
-`isCrossCompileOnlyTarget`), the template format in both directions (`encodeTemplate`, `renderTemplate`,
-`templateInputNames`), and the create code contract below (`AbstractCreate`, `CreateInput`, `JiveAccount`,
-`createInputs`, `ABSTRACT_CREATE_EXPORT`, `readAbstractCreate`), which `@jive-sh/jive`'s `create` command imports.
+The exports in [`src/index.ts`](src/index.ts) include:
+
+- Abstract-specific helpers: the manifest schema (`PackageJsonSchema`, `AbstractSchema`), the template step, read-only
+  template audit, and target helpers (`buildTemplate`, `verifyTemplateSource`, `templateAuditPhase`,
+  `BUILD_TARGET_ENV_VAR_NAME`, `CROSS_COMPILE_ONLY_TARGETS`, `isCrossCompileOnlyTarget`), the template format in both
+  directions (`encodeTemplate`, `renderTemplate`, `templateInputNames`), and the create code contract below
+  (`AbstractCreate`, `CreateInput`, `JiveAccount`, `createInputs`, `ABSTRACT_CREATE_EXPORT`, `readAbstractCreate`),
+  which `@jive-sh/jive`'s `create` command imports.
+- Inherited platform mechanics re-exported from `jive-abstract-library`: the extensible audit phase runner
+  (`defineAuditCommand`, `runAuditSuite`, `resolveAuditContext`, `AuditContext`, `AuditPhase`, `AuditPhaseTrigger`,
+  `AuditLintExtension`, `AuditBuildTargetMode`, `BaseAuditMode`), local + CI change detection and affected-test
+  selection (`findChangedFiles`, `TestSelection`, `TestSelector`, `AffectedFiles`, `ChangeImpact`, `Git`,
+  `PipelineHistory`, `AUDIT_FULL_ENV`, `AUDIT_BASE_ENV`), manifest/schema helpers (`buildPackageManifest`,
+  `auditPackageManifest`, `writePackageSchema`, `verifyPackageSchema`), CI/CD CLI helpers (`makeCicdCommandFactory`,
+  `runLibraryHook`, `runLibraryHookWithEnv`, `Cli`), step timing (`withCiStepTiming`, `recordCiStepTiming`), and
+  platform utilities (`OSPlatform`).
 
 ## Create code
 
@@ -135,9 +163,12 @@ create code names.
 `src/template/` is a sample abstract, `jive-abstract-widget`, with the CLI `jive-widget` and its own sample widget
 package. The one replacement, `"widget": "kind"`, runs through all of it, so `jive create abstraction --kind gizmo`
 writes `jive-abstract-gizmo` with the CLI `jive-gizmo`, whose own template makes `example-gizmo` packages. The sample's
-audit hook runs jive-abstract-library's audit on a widget package. Its `build-plan` validates the package manifest and
-plans a single `base` task, its unified `deploy-plan` prints `{"tasks":[],"ordering":"sequential"}`, and its other
-hooks do nothing yet, so a new abstract's pipeline runs green until its author fills them in.
+`build` hook validates `package.json` and writes `package.schema.json` via `buildPackageManifest`, its `audit` hook
+validates `package.json` and `package.schema.json` via `auditPackageManifest` before running jive-abstract-library's
+audit, and its `dev` command runs `runDevServer` to keep `package.schema.json` updated while editing. Its `build-plan`
+validates the package manifest and plans a single `base` task, its unified `deploy-plan` prints
+`{"tasks":[],"ordering":"sequential"}`, and its other hooks do nothing yet, so a new abstract's pipeline runs green
+until its author fills them in.
 
 A new version of this package changes the sample's `package.json` too, which names this package's version and the
 `jive-abstract-library` it depends on; a test compares them.
@@ -167,22 +198,18 @@ already on npm. `jive-abstract-library` cannot even install until this package i
   `dist/base` and installing it into the package's own `node_modules`, and that happens before the template step runs,
   so that local copy lacks `template/`. The published package, packed again at deploy, has it. Closing this needs
   jive-abstract-library to export its build so the template step can run before the pack.
-- **`package.schema.json` after a build is jive-abstract-library's.** That library build rewrites it without
-  `jive.abstract`; `jive-abstraction dev` writes this abstract's schema. jive-abstract-library's schema allows unknown
-  keys, so an editor shows no error either way, only no help for `jive.abstract`.
 - **Binary files in a sample** are read and written as UTF-8 text.
 
 ## Developing
 
 ```sh
 bun install
-bun run jive:cicd:audit   # type check, tests, lint and format check, the sample abstract's included
-bun run jive:cicd:build   # jive-abstract-library's build, then the template step into dist/base/template
+bun run jive:cicd:build   # jive-abstract-library's build, template step into dist/base/template, and package.schema.json
+bun run jive:cicd:audit   # manifest + package.schema.json check, type check, tests, lint and format check
 ```
 
 Run tests and builds on a person's machine with `HOME` set to a scratch folder inside the package (`.scratch/` is
 gitignored).
 
-This package's audit script runs `jive-library` rather than its own hook, so a mistake in the hook can't skip the audit
-that would find it. `src/internal/commands/created-abstract.test.ts` creates an abstract from `src/template/` and runs the
-real audit in it and in a package of its kind.
+`src/internal/commands/created-abstract.test.ts` creates an abstract from `src/template/` and runs the real build and
+audit in it and in a package of its kind.

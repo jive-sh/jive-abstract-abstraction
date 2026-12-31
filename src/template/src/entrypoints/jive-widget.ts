@@ -1,6 +1,16 @@
-import { Effect, Runtime, pipe } from "effect";
+import { Effect, Layer, Option, Runtime, pipe } from "effect";
 import { BunFileSystem, BunRuntime, BunServices } from "@effect/platform-bun";
-import { Cli, loadPackageJson, makeCicdCommandFactory, runLibraryHook } from "jive-abstract-library";
+import {
+  AuditBuildTargetMode,
+  BaseAuditMode,
+  Cli,
+  buildPackageManifest,
+  defineAuditCommand,
+  loadPackageJson,
+  makeCicdCommandFactory,
+  packageRootDir,
+  runDevServer,
+} from "jive-abstract-library";
 import { name as PACKAGE_NAME, version } from "../../package.json";
 import { PackageJsonSchema } from "../index";
 
@@ -16,14 +26,29 @@ const cicd = {
     return {
       tasks: [{ id: "base", runsOn: "ubuntu-latest", requiredSecrets: [] }],
       ordering: "parallel",
-      assemble: { runsOn: "ubuntu-latest", requiredSecrets: [] },
     } as const;
   }),
-  build: makeCicdCommand("build", "build the package (nothing yet)", function* () {
-    yield* Effect.logInfo("Nothing to build yet");
+  build: makeCicdCommand("build", "validate package.json and write package.schema.json", function* () {
+    yield* buildPackageManifest({
+      rootDir: yield* packageRootDir,
+      schema: PackageJsonSchema,
+      maybeJsonSchema: Option.none(),
+    });
   }),
-  audit: makeCicdCommand("audit", "type-check, test, lint and format-check the package, as jive-abstract-library does", function* () {
-    yield* runLibraryHook("audit");
+  audit: defineAuditCommand({
+    abstraction: PACKAGE_NAME,
+    description: "validate package.json and package.schema.json, then run jive-abstract-library's audit",
+    layer: Layer.empty,
+    maybeManifest: Option.some({
+      schema: PackageJsonSchema,
+      maybeJsonSchema: Option.none(),
+      validate: () => Effect.void,
+    }),
+    globalInputMatchers: [],
+    lintExtensions: [],
+    phases: [],
+    buildTargetMode: AuditBuildTargetMode.LibraryDefault(),
+    baseAuditMode: BaseAuditMode.DelegateToLibraryCli(),
   }),
   "deploy-plan": makeUnifiedDeployPlanCommand("deploy-plan", "print this package's unified deploy plan as JSON (nothing yet)", function* () {
     return { tasks: [], ordering: "sequential" } as const;
@@ -36,7 +61,16 @@ const cicd = {
   }),
 };
 
-const cli = Cli.make("jive-widget", { cicd });
+const cli = Cli.make("jive-widget", {
+  cicd,
+  dev: Cli.command({
+    description: "watch this package and keep its generated package.schema.json current while you work",
+    flags: {},
+    *run() {
+      yield* Effect.promise(() => runDevServer({ genPackageJsonSchema: Effect.succeed(PackageJsonSchema), maybeWatchPaths: Option.none() }));
+    },
+  }),
+});
 
 BunRuntime.runMain(pipe(Cli.run(cli, { version }), Effect.provide(Cli.terminalLogger), Effect.provide(BunServices.layer)), {
   teardown: (exit, onExit) =>

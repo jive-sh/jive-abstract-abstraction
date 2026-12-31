@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { Effect, Record, Schema } from "effect";
-import { BuildPlan, UnifiedDeployPlan, currentEnvironment } from "jive-abstract-library";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { BunFileSystem } from "@effect/platform-bun";
+import { Effect, Record, Schema, pipe } from "effect";
+import { BuildPlan, PACKAGE_SCHEMA_FILE, UnifiedDeployPlan, currentEnvironment, writePackageSchema } from "jive-abstract-library";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import packageJson from "../../../package.json";
 import samplePackageJson from "../../template/package.json";
+import { genPackageJsonSchema } from "../public/manifest";
 import { encodeTemplate, renderTemplate, type TemplateFile } from "../public/template-format";
 
 /**
@@ -105,12 +107,27 @@ test("the build of an abstract with a command and a daemon publishes both beside
     completionCommands: [`jive-${KIND}`],
     abstract: { replacements: { [`example-${KIND}`]: "packageName" } },
   });
+  expect(readFileSync(join(directory, PACKAGE_SCHEMA_FILE), "utf8")).toContain('"abstract"');
 });
 
 describe("the audit of a new abstract", () => {
   const audit = ["bun", cli, "cicd", "audit"];
 
-  test("passes it as created, and runs its test", async () => {
+  test("fails when package.schema.json is missing, then passes once package.schema.json is generated and runs its test", async () => {
+    rmSync(join(abstract, PACKAGE_SCHEMA_FILE), { force: true });
+    const missing = await run(audit, { cwd: abstract });
+    expect(missing.exitCode).toBe(1);
+    expect(missing.output).toContain(`${PACKAGE_SCHEMA_FILE} is missing`);
+    expect(missing.output).toContain("bun run jive:cicd:build");
+
+    const previous = process.cwd();
+    process.chdir(abstract);
+    try {
+      await Effect.runPromise(pipe(writePackageSchema({ rootDir: abstract, schema: genPackageJsonSchema }), Effect.provide(BunFileSystem.layer)));
+    } finally {
+      process.chdir(previous);
+    }
+
     const { exitCode, output } = await run(audit, { cwd: abstract });
     expect({ exitCode, output: exitCode === 0 ? "" : output }).toEqual({ exitCode: 0, output: "" });
     expect(output).toContain("\n 1 pass\n 0 fail\n");
@@ -124,10 +141,21 @@ describe("the audit of a new abstract", () => {
   });
 });
 
-describe("the audit a new abstract gives its packages", () => {
+describe("the build and audit a new abstract gives its packages", () => {
+  const build = ["bun", join(abstract, `src/entrypoints/jive-${KIND}.ts`), "cicd", "build"];
   const audit = ["bun", join(abstract, `src/entrypoints/jive-${KIND}.ts`), "cicd", "audit"];
 
-  test("passes the sample package, which has no code to check", async () => {
+  test("audit fails before build when package.schema.json is missing, then build writes it and audit passes", async () => {
+    rmSync(join(gizmo, PACKAGE_SCHEMA_FILE), { force: true });
+    const missing = await run(audit, { cwd: gizmo });
+    expect(missing.exitCode).toBe(1);
+    expect(missing.output).toContain(`${PACKAGE_SCHEMA_FILE} is missing`);
+    expect(missing.output).toContain("bun run jive:cicd:build");
+
+    const built = await run(build, { cwd: gizmo });
+    expect({ exitCode: built.exitCode, output: built.exitCode === 0 ? "" : built.output }).toEqual({ exitCode: 0, output: "" });
+    expect(existsSync(join(gizmo, PACKAGE_SCHEMA_FILE))).toBe(true);
+
     const { exitCode, output } = await run(audit, { cwd: gizmo });
     expect({ exitCode, output: exitCode === 0 ? "" : output }).toEqual({ exitCode: 0, output: "" });
     expect(output).toContain("Nothing to type-check");
@@ -175,7 +203,6 @@ describe("the plan hooks a new abstract gives its packages", () => {
     expect(decodeBuildPlan(stdout)).toEqual({
       tasks: [{ id: "base", runsOn: "ubuntu-latest", requiredSecrets: [] }],
       ordering: "parallel",
-      assemble: { runsOn: "ubuntu-latest", requiredSecrets: [] },
     });
   });
 

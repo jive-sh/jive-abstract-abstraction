@@ -58,8 +58,8 @@ export type PackageJson = Schema.Schema.Type<typeof PackageJsonSchema>;
 export const TEMPLATE_STEP_OUTPUTS = [TEMPLATE_DIRECTORY] as const;
 
 /**
- * The schema the dev server writes to package.schema.json: this one, with `jive.library.daemons` pinned to the files and
- * `jive.library.copy` offering only paths neither jive-abstract-library's build nor the template step writes.
+ * The schema build and dev write to package.schema.json: this one, with `jive.library.copy` offering only paths
+ * neither jive-abstract-library's build nor the template step writes.
  */
 export const genPackageJsonSchema: PackageJsonSchemaGenerator = Effect.gen(function* () {
   const rootDir = yield* packageRootDir;

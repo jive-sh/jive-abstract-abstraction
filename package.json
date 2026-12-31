@@ -13,7 +13,7 @@
     "@effect/platform-bun": "^4.1.4",
     "@types/ejs": "^3.1.5",
     "ejs": "^7.0.2",
-    "jive-abstract-library": "0.32.0"
+    "jive-abstract-library": "0.35.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",
@@ -23,7 +23,7 @@
   "scripts": {
     "jive:cicd:build:plan": "bun src/entrypoints/jive-abstraction.ts cicd build-plan",
     "jive:cicd:build": "bun src/entrypoints/jive-abstraction.ts cicd build",
-    "jive:cicd:audit": "jive-library cicd audit",
+    "jive:cicd:audit": "bun src/entrypoints/jive-abstraction.ts cicd audit",
     "jive:cicd:deploy:plan": "bun src/entrypoints/jive-abstraction.ts cicd deploy-plan",
     "jive:cicd:upload-artifacts": "bun src/entrypoints/jive-abstraction.ts cicd upload-artifacts",
     "jive:cicd:deploy": "bun src/entrypoints/jive-abstraction.ts cicd deploy",

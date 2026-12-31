@@ -11,7 +11,8 @@
     "jive:cicd:audit": "jive-widget cicd audit",
     "jive:cicd:deploy:plan": "jive-widget cicd deploy-plan",
     "jive:cicd:upload-artifacts": "jive-widget cicd upload-artifacts",
-    "jive:cicd:deploy": "jive-widget cicd deploy"
+    "jive:cicd:deploy": "jive-widget cicd deploy",
+    "dev": "jive-widget dev"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",

@@ -52,6 +52,7 @@ beforeAll(async () => {
     join(library, "bin", "jive-library"),
     [
       'echo "jive-library $*"',
+      'if [ -n "$JIVE_AUDIT_FULL" ]; then echo "JIVE_AUDIT_FULL=$JIVE_AUDIT_FULL" >&2; fi',
       'if [ "$2" = build ]; then',
       '  case "$JIVE_BUILD_TARGET" in',
       "    darwin-arm64|darwin-x64|linux-arm64|windows-x64)",
@@ -127,7 +128,7 @@ describe("a hook jive-abstract-library runs", () => {
   });
 
   test("fails, saying what is missing, when jive-abstract-library is not installed, whatever PATH holds", async () => {
-    const { exitCode, stdout, stderr } = await runHook("audit", {
+    const { exitCode, stdout, stderr } = await runHook("deploy-plan", {
       cli: withoutLibrary,
       cwd: abstractWithoutBlock,
       libraryExitCode: 0,
@@ -137,7 +138,7 @@ describe("a hook jive-abstract-library runs", () => {
     expect(stderr).toStartWith("✗ jive-abstract-library is not installed for ");
   });
 
-  test.each(["build-plan", "get-config"])("%s runs nothing for a package.json outside this abstract's schema", async (hook) => {
+  test.each(["build-plan", "get-config", "audit"])("%s runs nothing for a package.json outside this abstract's schema", async (hook) => {
     const { exitCode, stdout } = await runHook(hook, { cli: withLibrary, cwd: abstractWithoutBlock, libraryExitCode: 0, maybeBuildTarget: Option.none() });
     expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
   });
@@ -156,10 +157,13 @@ describe("build", () => {
     return { exitCode, stdout, stderr, templateWritten: existsSync(join(abstract, BUILT_TEMPLATE)) };
   };
 
-  test("runs jive-abstract-library's, then writes the template into what it built", async () => {
+  test("runs jive-abstract-library's, then writes the template and package.schema.json", async () => {
+    rmSync(join(abstract, "package.schema.json"), { force: true });
     const { exitCode, stdout, templateWritten } = await build({ copy: "README.md", libraryExitCode: 0, maybeBuildTarget: Option.none() });
     expect({ exitCode, stdout, templateWritten }).toEqual({ exitCode: 0, stdout: "jive-library cicd build\n", templateWritten: true });
     expect(readFileSync(join(abstract, BUILT_TEMPLATE), "utf8")).toBe("a <%= kind %>\n");
+    const schemaText = readFileSync(join(abstract, "package.schema.json"), "utf8");
+    expect(schemaText).toContain('"abstract"');
   });
 
   test("writes no template when jive-abstract-library's fails", async () => {
@@ -194,6 +198,53 @@ describe("build", () => {
       maybeBuildTarget: maybeTarget,
     });
     expect({ exitCode, stdout, templateWritten }).toEqual({ exitCode: 0, stdout: "jive-library cicd build\n", templateWritten: true });
+  });
+});
+
+describe("audit", () => {
+  test("fails when package.schema.json is missing or stale, and passes once build writes it", async () => {
+    await Bun.write(join(abstract, "package.json"), manifestCopying("README.md"));
+    rmSync(join(abstract, "package.schema.json"), { force: true });
+
+    const missing = await runHook("audit", { cli: withLibrary, cwd: abstract, libraryExitCode: 0, maybeBuildTarget: Option.none() });
+    expect({ exitCode: missing.exitCode, stdout: missing.stdout }).toEqual({ exitCode: 1, stdout: "" });
+    expect(missing.stderr).toContain("package.schema.json is missing");
+
+    await Bun.write(join(abstract, "package.schema.json"), "{}\n");
+    const stale = await runHook("audit", { cli: withLibrary, cwd: abstract, libraryExitCode: 0, maybeBuildTarget: Option.none() });
+    expect({ exitCode: stale.exitCode, stdout: stale.stdout }).toEqual({ exitCode: 1, stdout: "" });
+    expect(stale.stderr).toContain("package.schema.json is out of date");
+
+    const built = await runHook("build", { cli: withLibrary, cwd: abstract, libraryExitCode: 0, maybeBuildTarget: Option.none() });
+    expect(built.exitCode).toBe(0);
+
+    const passed = await runHook("audit", { cli: withLibrary, cwd: abstract, libraryExitCode: 0, maybeBuildTarget: Option.none() });
+    expect({ exitCode: passed.exitCode, stdout: passed.stdout }).toEqual({ exitCode: 0, stdout: "jive-library cicd audit\n" });
+  });
+
+  test("forwards --all as JIVE_AUDIT_FULL=1 to the delegated jive-library audit hook", async () => {
+    await Bun.write(join(abstract, "package.json"), manifestCopying("README.md"));
+    const built = await runHook("build", { cli: withLibrary, cwd: abstract, libraryExitCode: 0, maybeBuildTarget: Option.none() });
+    expect(built.exitCode).toBe(0);
+
+    const ran = await runCli(["cicd", "audit", "--all"], { cli: withLibrary, cwd: abstract, libraryExitCode: 0, maybeBuildTarget: Option.none() });
+    expect({ exitCode: ran.exitCode, stdout: ran.stdout }).toEqual({ exitCode: 0, stdout: "jive-library cicd audit\n" });
+    expect(ran.stderr).toContain("JIVE_AUDIT_FULL=1");
+  });
+
+  test("fails during audit when a jive.abstract.replacements literal never appears in src/template/", async () => {
+    await Bun.write(join(abstract, "package.json"), manifestCopying("README.md"));
+    const built = await runHook("build", { cli: withLibrary, cwd: abstract, libraryExitCode: 0, maybeBuildTarget: Option.none() });
+    expect(built.exitCode).toBe(0);
+
+    await Bun.write(join(abstract, "src/template/widget.md"), "no matching word here\n");
+    try {
+      const broken = await runHook("audit", { cli: withLibrary, cwd: abstract, libraryExitCode: 0, maybeBuildTarget: Option.none() });
+      expect(broken.exitCode).toBe(1);
+      expect(broken.stderr).toContain("appears nowhere in src/template/");
+    } finally {
+      await Bun.write(join(abstract, "src/template/widget.md"), "a widget\n");
+    }
   });
 });
 
@@ -258,12 +309,11 @@ describe("plan-mode hooks against the real jive-abstract-library", () => {
     const { exitCode, stdout, stderr } = await runSourceHook("build-plan", { JIVE_PIPELINE_CONTEXT: context });
     expect({ exitCode, stderr: exitCode === 0 ? "" : stderr }).toEqual({ exitCode: 0, stderr: "" });
     const plan = decodeBuildPlan(stdout);
-    expect(plan.tasks.map((task) => task.id)).toEqual(["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "windows-x64"]);
+    expect(plan.tasks.map((task) => task.id)).toEqual(["base", "darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "windows-x64"]);
     expect(plan.ordering).toBe("parallel");
-    expect(Option.fromUndefinedOr(plan.assemble)).toEqual(Option.some({ runsOn: "ubuntu-latest", requiredSecrets: [] }));
   });
 
-  test("build-plan prints a valid single-target linux-x64 BuildPlan on PULL_REQUEST", async () => {
+  test("build-plan prints a valid base + linux-x64 BuildPlan on PULL_REQUEST", async () => {
     const context = JSON.stringify({
       provider: "Github",
       repository: { owner: "jive-sh", name: "jive-abstract-abstraction" },
@@ -274,9 +324,8 @@ describe("plan-mode hooks against the real jive-abstract-library", () => {
     const { exitCode, stdout, stderr } = await runSourceHook("build-plan", { JIVE_PIPELINE_CONTEXT: context });
     expect({ exitCode, stderr: exitCode === 0 ? "" : stderr }).toEqual({ exitCode: 0, stderr: "" });
     const plan = decodeBuildPlan(stdout);
-    expect(plan.tasks.map((task) => task.id)).toEqual(["linux-x64"]);
+    expect(plan.tasks.map((task) => task.id)).toEqual(["base", "linux-x64"]);
     expect(plan.ordering).toBe("parallel");
-    expect(Option.fromUndefinedOr(plan.assemble)).toEqual(Option.some({ runsOn: "ubuntu-latest", requiredSecrets: [] }));
   });
 
   test("deploy-plan prints a valid empty UnifiedDeployPlan on a non-main branch", async () => {
