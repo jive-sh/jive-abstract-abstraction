@@ -90,11 +90,11 @@ fallback for unmigrated abstracts.
 `jive-abstraction build-template` runs only the template step, for an abstract whose own build runs first
 (jive-abstract-library's does). Both `build-template` and `buildTemplate()` are target-aware via `JIVE_BUILD_TARGET`:
 
-- When `JIVE_BUILD_TARGET` is a cross-compile-only platform leg (`darwin-arm64`, `darwin-x64`, `linux-arm64`,
+- When `JIVE_BUILD_TARGET` is a platform-only leg (`darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`,
   `windows-x64`), `dist/base/` is not built on that leg, so the template step logs a skip message and exits `0`
   without failing.
-- When `JIVE_BUILD_TARGET` is unset, `base`, or `linux-x64`, the template step builds `dist/base/template/` and
-  records `jive.abstract` in `dist/base/package.json` as normal.
+- When `JIVE_BUILD_TARGET` is unset or `base`, the template step builds `dist/base/template/` and records
+  `jive.abstract` in `dist/base/package.json` as normal.
 
 When Jive's reusable pipeline sets `JIVE_CI_STEP_TIMINGS_FILE`, the template step records the `build:template`
 sub-step duration via `jive-abstract-library`'s fail-open `withCiStepTiming` helper.

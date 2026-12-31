@@ -55,7 +55,7 @@ beforeAll(async () => {
       'if [ -n "$JIVE_AUDIT_FULL" ]; then echo "JIVE_AUDIT_FULL=$JIVE_AUDIT_FULL" >&2; fi',
       'if [ "$2" = build ]; then',
       '  case "$JIVE_BUILD_TARGET" in',
-      "    darwin-arm64|darwin-x64|linux-arm64|windows-x64)",
+      "    darwin-arm64|darwin-x64|linux-arm64|linux-x64|windows-x64)",
       '      mkdir -p "dist/$JIVE_BUILD_TARGET"',
       "      ;;",
       "    *)",
@@ -177,20 +177,19 @@ describe("build", () => {
     expect(stderr).toContain('"template" is reserved');
   });
 
-  test.each(["darwin-arm64", "windows-x64"])("skips template build cleanly on cross-compile JIVE_BUILD_TARGET=%s", async (target) => {
+  test.each(["darwin-arm64", "linux-x64", "windows-x64"])("skips template build cleanly on platform JIVE_BUILD_TARGET=%s", async (target) => {
     const { exitCode, stdout, stderr, templateWritten } = await build({
       copy: "README.md",
       libraryExitCode: 0,
       maybeBuildTarget: Option.some(target),
     });
     expect({ exitCode, stdout, templateWritten }).toEqual({ exitCode: 0, stdout: "jive-library cicd build\n", templateWritten: false });
-    expect(stderr).toContain(`Skipping template build for cross-compile target ${target}`);
+    expect(stderr).toContain(`Skipping template build for platform target ${target}`);
   });
 
   test.each([
     { name: "unset", maybeTarget: Option.none<string>() },
     { name: "base", maybeTarget: Option.some("base") },
-    { name: "linux-x64", maybeTarget: Option.some("linux-x64") },
   ])("builds template when JIVE_BUILD_TARGET is $name", async ({ maybeTarget }) => {
     const { exitCode, stdout, templateWritten } = await build({
       copy: "README.md",
@@ -249,7 +248,7 @@ describe("audit", () => {
 });
 
 describe("build-template command", () => {
-  test.each(["darwin-arm64", "windows-x64"])("skips cleanly and returns 0 on cross-compile JIVE_BUILD_TARGET=%s without dist/base/", async (target) => {
+  test.each(["darwin-arm64", "linux-x64", "windows-x64"])("skips cleanly and returns 0 on platform JIVE_BUILD_TARGET=%s without dist/base/", async (target) => {
     rmSync(join(abstract, "dist"), { recursive: true, force: true });
     await Bun.write(join(abstract, "package.json"), manifestCopying("README.md"));
     const { exitCode, stdout, stderr } = await runCli(["build-template"], {
@@ -259,14 +258,13 @@ describe("build-template command", () => {
       maybeBuildTarget: Option.some(target),
     });
     expect({ exitCode, stdout }).toEqual({ exitCode: 0, stdout: "" });
-    expect(stderr).toContain(`Skipping template build for cross-compile target ${target}`);
+    expect(stderr).toContain(`Skipping template build for platform target ${target}`);
     expect(existsSync(join(abstract, BUILT_TEMPLATE))).toBe(false);
   });
 
   test.each([
     { name: "unset", maybeTarget: Option.none<string>() },
     { name: "base", maybeTarget: Option.some("base") },
-    { name: "linux-x64", maybeTarget: Option.some("linux-x64") },
   ])("builds dist/base/template/ when JIVE_BUILD_TARGET is $name", async ({ maybeTarget }) => {
     rmSync(join(abstract, "dist"), { recursive: true, force: true });
     await Bun.write(join(abstract, "package.json"), manifestCopying("README.md"));

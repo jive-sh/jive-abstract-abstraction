@@ -162,7 +162,6 @@ describe("JIVE_BUILD_TARGET handling", () => {
   test.each([
     { name: "unset", maybeTarget: Option.none<string>() },
     { name: "base", maybeTarget: Option.some("base") },
-    { name: "linux-x64", maybeTarget: Option.some("linux-x64") },
   ])("builds dist/base/template/ when target is $name", async ({ maybeTarget }) => {
     if (Option.isSome(maybeTarget)) {
       expect(isCrossCompileOnlyTarget(maybeTarget.value)).toBe(false);

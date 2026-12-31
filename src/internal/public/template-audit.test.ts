@@ -18,14 +18,10 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-const runVerify = (input: { readonly rootDir: string; readonly replacements: Readonly<Record<string, string>> }) =>
-  Effect.runPromise(
-    pipe(
-      verifyTemplateSource({ rootDir: input.rootDir, abstract: { replacements: input.replacements } }),
-      Effect.provide(BunFileSystem.layer),
-      Effect.result,
-    ),
-  );
+const runVerify = (input: { readonly rootDir: string; readonly replacements: Readonly<Record<string, string>> }) => {
+  const effect = verifyTemplateSource({ rootDir: input.rootDir, abstract: { replacements: input.replacements } });
+  return Effect.runPromise(pipe(effect, Effect.provide(BunFileSystem.layer), Effect.result));
+};
 
 describe("verifyTemplateSource", () => {
   test("passes on a valid src/template/ where every replacement literal appears and writes nothing to dist/", async () => {

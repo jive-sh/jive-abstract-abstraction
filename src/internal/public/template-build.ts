@@ -1,5 +1,5 @@
 import { Effect, FileSystem, Formatter, Option, Record, Schema, flow, pipe } from "effect";
-import { currentEnvironment } from "jive-abstract-library";
+import { currentEnvironment, isPlatformTarget } from "jive-abstract-library";
 import { join, relative, resolve, sep } from "node:path";
 import { TEMPLATE_DIRECTORY, TEMPLATE_SOURCE_DIRECTORY, type AbstractConfig } from "./manifest";
 import { encodeTemplate, type TemplateFile } from "./template-format";
@@ -14,13 +14,12 @@ const SKIPPED_DIRECTORIES = ["node_modules"];
 /** Environment variable Jive's plan-driven pipeline sets to select a single build leg (e.g. `linux-x64`, `darwin-arm64`, `base`). */
 export const BUILD_TARGET_ENV_VAR_NAME = "JIVE_BUILD_TARGET";
 
-/** Cross-compile-only platform targets where `jive-abstract-library` compiles only `dist/<target>/` and does not build `dist/base/`. */
-export const CROSS_COMPILE_ONLY_TARGETS = ["darwin-arm64", "darwin-x64", "linux-arm64", "windows-x64"] as const;
+/** Platform-only build targets where `jive-abstract-library` compiles only `dist/<target>/` and does not build `dist/base/`. */
+export const CROSS_COMPILE_ONLY_TARGETS = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "windows-x64"] as const;
 
-/** True when `target` is one of the 4 cross-compile-only platform legs that do not build `dist/base/`. */
+/** True when `target` is one of the 5 platform-only build legs that do not build `dist/base/`. */
 export function isCrossCompileOnlyTarget(target: string): boolean {
-  const trimmed = target.trim();
-  return CROSS_COMPILE_ONLY_TARGETS.some((candidate) => candidate === trimmed);
+  return isPlatformTarget(target.trim());
 }
 
 function readBuildTarget(): Option.Option<string> {
@@ -46,9 +45,9 @@ const BuiltManifestJive = Schema.Struct({
  * wrote there for the install. Fails, writing nothing, when a literal never appears in the sample. The copies of the
  * sample the library build left in dist/base are removed, so the package ships the sample once, as the template.
  *
- * When `maybeTarget` (defaulting to `JIVE_BUILD_TARGET` from the environment) names a cross-compile-only platform leg
- * (`darwin-arm64`, `darwin-x64`, `linux-arm64`, `windows-x64`), `dist/base/` is not built on that leg, so the step logs
- * a skip message and returns `{ fileCount: 0, skipped: true }` without failing.
+ * When `maybeTarget` (defaulting to `JIVE_BUILD_TARGET` from the environment) names a platform-only build leg
+ * (`darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `windows-x64`), `dist/base/` is not built on that leg,
+ * so the step logs a skip message and returns `{ fileCount: 0, skipped: true }` without failing.
  */
 export function buildTemplate(
   input: {
@@ -63,9 +62,7 @@ export function buildTemplate(
       isCrossCompileOnlyTarget,
     );
     if (Option.isSome(maybeCrossCompileTarget)) {
-      yield* Effect.logInfo(
-        `Skipping template build for cross-compile target ${maybeCrossCompileTarget.value} (dist/base/ is built on base and linux-x64 targets)`,
-      );
+      yield* Effect.logInfo(`Skipping template build for platform target ${maybeCrossCompileTarget.value} (dist/base/ is built on the base target)`);
       return { fileCount: 0, skipped: true };
     }
 
