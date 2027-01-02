@@ -87,14 +87,17 @@ test("the sample abstract depends on this version of this package, and on the ji
   expect(samplePackageJson.dependencies["jive-abstract-library"]).toBe(packageJson.dependencies["jive-abstract-library"]);
 });
 
-/** Names a daemon, and leaves out this package, whose version npm has only once it is released: the build ends by installing what it built. */
-const withDaemon = (manifest: string) =>
-  manifest.replace('"daemons": []', '"daemons": ["gizmo-keeper"]').replace(/\n *"jive-abstract-abstraction": "[^"]+",/, "");
+test("the sample leaves daemon discovery to src/daemons", () => {
+  expect(samplePackageJson.jive.library).not.toHaveProperty("daemons");
+});
+
+/** The build installs what it built, so omit this package until npm has its new version. */
+const withoutUnpublishedDependency = (manifest: string) => manifest.replace(/\n *"jive-abstract-abstraction": "[^"]+",/, "");
 
 test("the build of an abstract with a command and a daemon publishes both beside its template, for the install to set up", async () => {
   const directory = join(scratch, "with-a-daemon");
   const own = await readFiles(abstract);
-  const files = own.map(({ path, contents }) => ({ path, contents: path === "package.json" ? withDaemon(contents) : contents }));
+  const files = own.map(({ path, contents }) => ({ path, contents: path === "package.json" ? withoutUnpublishedDependency(contents) : contents }));
   const daemon = { path: "src/daemons/gizmo-keeper.ts", contents: 'process.stdout.write("keeping\\n");\n' };
   await install({ directory, files: [...files, daemon], abstractName: packageJson.name, abstractDirectory: packageRoot });
   const { exitCode, output } = await run(["bun", cli, "cicd", "build"], { cwd: directory });
